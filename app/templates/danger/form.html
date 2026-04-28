@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+
+{% block title %}{{ title }} - 消防安全巡查系统{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h3><i class="bi bi-exclamation-triangle"></i> {{ title }}</h3>
+    <div class="btn-group">
+        <a href="{{ url_for('devices.detail', id=device.id) }}" class="btn btn-outline-secondary">
+            <i class="bi bi-arrow-left"></i> 返回设备
+        </a>
+        <a href="{{ url_for('danger.index') }}" class="btn btn-outline-info">
+            <i class="bi bi-list"></i> 隐患列表
+        </a>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-md-4">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0">设备信息</h5>
+            </div>
+            <div class="card-body">
+                <table class="table table-borderless table-sm">
+                    <tr>
+                        <th style="width: 100px;">设备名称</th>
+                        <td>{{ device.name }}</td>
+                    </tr>
+                    <tr>
+                        <th>设备编号</th>
+                        <td><code>{{ device.code }}</code></td>
+                    </tr>
+                    <tr>
+                        <th>设备类型</th>
+                        <td>{{ device.device_type.name }}</td>
+                    </tr>
+                    <tr>
+                        <th>位置</th>
+                        <td>{{ device.location.name if device.location else '-' }}</td>
+                    </tr>
+                </table>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-8">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0">隐患信息</h5>
+            </div>
+            <div class="card-body">
+                <form method="POST" enctype="multipart/form-data">
+                    {{ form.hidden_tag() }}
+                    
+                    <div class="mb-3">
+                        {{ form.title.label(class="form-label") }}
+                        {{ form.title(class="form-control", placeholder="请输入隐患标题") }}
+                        {% for error in form.title.errors %}
+                        <div class="text-danger small">{{ error }}</div>
+                        {% endfor %}
+                    </div>
+                    
+                    <div class="mb-3">
+                        {{ form.danger_level_id.label(class="form-label") }}
+                        {{ form.danger_level_id(class="form-select") }}
+                        {% for error in form.danger_level_id.errors %}
+                        <div class="text-danger small">{{ error }}</div>
+                        {% endfor %}
+                    </div>
+                    
+                    <div class="mb-3">
+                        {{ form.description.label(class="form-label") }}
+                        {{ form.description(class="form-control", rows="5", placeholder="请详细描述隐患情况") }}
+                        {% for error in form.description.errors %}
+                        <div class="text-danger small">{{ error }}</div>
+                        {% endfor %}
+                    </div>
+                    
+                    <div class="mb-3">
+                        {{ form.photos.label(class="form-label") }}
+                        {{ form.photos(class="form-control", multiple=True) }}
+                        <div class="form-text">支持 jpg、png、gif 格式，可多选</div>
+                        {% for error in form.photos.errors %}
+                        <div class="text-danger small">{{ error }}</div>
+                        {% endfor %}
+                    </div>
+                    
+                    <div class="alert alert-info small">
+                        <i class="bi bi-info-circle"></i> 上报隐患后，系统将根据隐患等级自动设置整改期限。
+                    </div>
+                    
+                    <div class="d-flex justify-content-end">
+                        <a href="{{ url_for('devices.detail', id=device.id) }}" class="btn btn-secondary me-2">
+                            取消
+                        </a>
+                        {{ form.submit(class="btn btn-danger") }}
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

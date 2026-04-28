@@ -1,0 +1,284 @@
+{% extends "base.html" %}
+
+{% block title %}数据看板 - 消防安全巡查系统{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h3><i class="bi bi-bar-chart"></i> 数据看板</h3>
+    <div class="btn-group">
+        <a href="{{ url_for('reports.index') }}" class="btn btn-outline-secondary">
+            <i class="bi bi-file-earmark-text"></i> 巡查报告
+        </a>
+        <a href="{{ url_for('reports.create') }}" class="btn btn-danger">
+            <i class="bi bi-plus-circle"></i> 生成报告
+        </a>
+    </div>
+</div>
+
+<div class="row mb-4">
+    <div class="col-xl-2 col-md-4 mb-2">
+        <div class="card card-dashboard h-100">
+            <div class="card-body">
+                <div class="d-flex align-items-center">
+                    <div class="flex-shrink-0">
+                        <i class="bi bi-boxes text-danger" style="font-size: 2rem;"></i>
+                    </div>
+                    <div class="flex-grow-1 ms-3">
+                        <h5 class="card-title mb-1">{{ total_devices }}</h5>
+                        <p class="card-text text-muted mb-0">设备总数</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-xl-2 col-md-4 mb-2">
+        <div class="card card-dashboard h-100">
+            <div class="card-body">
+                <div class="d-flex align-items-center">
+                    <div class="flex-shrink-0">
+                        <i class="bi bi-check2-square text-success" style="font-size: 2rem;"></i>
+                    </div>
+                    <div class="flex-grow-1 ms-3">
+                        <h5 class="card-title mb-1">{{ today_inspections }}</h5>
+                        <p class="card-text text-muted mb-0">今日巡查</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-xl-2 col-md-4 mb-2">
+        <div class="card card-dashboard h-100">
+            <div class="card-body">
+                <div class="d-flex align-items-center">
+                    <div class="flex-shrink-0">
+                        <i class="bi bi-calendar-week text-info" style="font-size: 2rem;"></i>
+                    </div>
+                    <div class="flex-grow-1 ms-3">
+                        <h5 class="card-title mb-1">{{ week_inspections }}</h5>
+                        <p class="card-text text-muted mb-0">本周巡查</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-xl-2 col-md-4 mb-2">
+        <div class="card card-dashboard h-100">
+            <div class="card-body">
+                <div class="d-flex align-items-center">
+                    <div class="flex-shrink-0">
+                        <i class="bi bi-exclamation-triangle text-warning" style="font-size: 2rem;"></i>
+                    </div>
+                    <div class="flex-grow-1 ms-3">
+                        <h5 class="card-title mb-1">{{ pending_dangers }}</h5>
+                        <p class="card-text text-muted mb-0">待处理隐患</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-xl-2 col-md-4 mb-2">
+        <div class="card card-dashboard h-100 {% if overdue_devices > 0 %}border-danger{% endif %}">
+            <div class="card-body">
+                <div class="d-flex align-items-center">
+                    <div class="flex-shrink-0">
+                        <i class="bi bi-clock-history {% if overdue_devices > 0 %}text-danger danger-overdue{% else %}text-secondary{% endif %}" style="font-size: 2rem;"></i>
+                    </div>
+                    <div class="flex-grow-1 ms-3">
+                        <h5 class="card-title mb-1 {% if overdue_devices > 0 %}text-danger{% endif %}">{{ overdue_devices }}</h5>
+                        <p class="card-text text-muted mb-0">逾期未巡查</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-xl-2 col-md-4 mb-2">
+        <div class="card card-dashboard h-100 {% if overdue_dangers > 0 %}border-danger{% endif %}">
+            <div class="card-body">
+                <div class="d-flex align-items-center">
+                    <div class="flex-shrink-0">
+                        <i class="bi bi-bell-fill {% if overdue_dangers > 0 %}text-danger danger-overdue{% else %}text-secondary{% endif %}" style="font-size: 2rem;"></i>
+                    </div>
+                    <div class="flex-grow-1 ms-3">
+                        <h5 class="card-title mb-1 {% if overdue_dangers > 0 %}text-danger{% endif %}">{{ overdue_dangers }}</h5>
+                        <p class="card-text text-muted mb-0">逾期隐患</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-md-6 mb-4">
+        <div class="card h-100">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="bi bi-graph-up"></i> 隐患状态分布</h5>
+            </div>
+            <div class="card-body">
+                {% if danger_status_stats %}
+                <div class="row">
+                    {% for stat in danger_status_stats %}
+                    <div class="col-md-6 mb-3">
+                        <div class="card border-light">
+                            <div class="card-body py-2">
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <span>
+                                        {% if stat.status == 'pending' %}待处理
+                                        {% elif stat.status == 'rectifying' %}整改中
+                                        {% elif stat.status == 'pending_verify' %}待审核
+                                        {% elif stat.status == 'closed' %}已关闭
+                                        {% else %}{{ stat.status }}
+                                        {% endif %}
+                                    </span>
+                                    <span class="badge 
+                                        {% if stat.status == 'pending' %}bg-warning
+                                        {% elif stat.status == 'rectifying' or stat.status == 'pending_verify' %}bg-primary
+                                        {% elif stat.status == 'closed' %}bg-success
+                                        {% else %}bg-secondary{% endif %}">
+                                        {{ stat.count }}
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <p class="text-muted text-center py-4">暂无数据</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-6 mb-4">
+        <div class="card h-100">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="bi bi-pie-chart"></i> 设备类型分布</h5>
+            </div>
+            <div class="card-body">
+                {% if device_type_stats %}
+                <div class="table-responsive">
+                    <table class="table table-hover">
+                        <thead>
+                            <tr>
+                                <th>设备类型</th>
+                                <th style="width: 100px;">数量</th>
+                                <th style="width: 200px;">占比</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for stat in device_type_stats %}
+                            {% set percentage = (stat.count / total_devices * 100) if total_devices > 0 else 0 %}
+                            <tr>
+                                <td>{{ stat.name }}</td>
+                                <td>{{ stat.count }}</td>
+                                <td>
+                                    <div class="progress" style="height: 20px;">
+                                        <div class="progress-bar bg-danger" role="progressbar" 
+                                             style="width: {{ percentage|round(1) }}%">
+                                            {{ percentage|round(1) }}%
+                                        </div>
+                                    </div>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="text-muted text-center py-4">暂无数据</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-md-6 mb-4">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="bi bi-calendar"></i> 近7天巡查趋势</h5>
+            </div>
+            <div class="card-body">
+                {% if daily_inspections %}
+                <div class="table-responsive">
+                    <table class="table table-hover">
+                        <thead>
+                            <tr>
+                                <th>日期</th>
+                                <th>巡查次数</th>
+                                <th>趋势</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for record in daily_inspections %}
+                            <tr>
+                                <td>{{ record.date }}</td>
+                                <td>{{ record.count }}</td>
+                                <td>
+                                    <div class="progress" style="height: 20px;">
+                                        <div class="progress-bar bg-success" role="progressbar" 
+                                             style="width: {{ (record.count / 50 * 100)|round(1) if record.count > 0 else 0 }}%">
+                                        </div>
+                                    </div>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="text-muted text-center py-4">暂无数据</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-6 mb-4">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="bi bi-exclamation-circle"></i> 近7天隐患上报趋势</h5>
+            </div>
+            <div class="card-body">
+                {% if daily_dangers %}
+                <div class="table-responsive">
+                    <table class="table table-hover">
+                        <thead>
+                            <tr>
+                                <th>日期</th>
+                                <th>隐患数量</th>
+                                <th>趋势</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for record in daily_dangers %}
+                            <tr>
+                                <td>{{ record.date }}</td>
+                                <td>{{ record.count }}</td>
+                                <td>
+                                    <div class="progress" style="height: 20px;">
+                                        <div class="progress-bar 
+                                            {% if record.count > 0 %}bg-warning{% else %}bg-secondary{% endif %}" 
+                                            role="progressbar" 
+                                            style="width: {{ (record.count / 10 * 100)|round(1) if record.count > 0 else 0 }}%">
+                                        </div>
+                                    </div>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="text-muted text-center py-4">暂无数据</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

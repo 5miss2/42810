@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}消防安全巡查系统{% endblock %}</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css" rel="stylesheet">
+    <style>
+        :root {
+            --primary-color: #dc3545;
+            --primary-dark: #c82333;
+        }
+        .navbar-brand {
+            font-weight: bold;
+        }
+        .sidebar {
+            min-height: calc(100vh - 56px);
+            background-color: #f8f9fa;
+        }
+        .sidebar .nav-link {
+            color: #495057;
+            padding: 10px 20px;
+        }
+        .sidebar .nav-link:hover {
+            background-color: #e9ecef;
+        }
+        .sidebar .nav-link.active {
+            background-color: var(--primary-color);
+            color: white;
+        }
+        .sidebar .nav-link.active:hover {
+            background-color: var(--primary-dark);
+        }
+        .card-dashboard {
+            border-left: 4px solid var(--primary-color);
+        }
+        .status-badge {
+            padding: 4px 10px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 500;
+        }
+        .status-normal {
+            background-color: #d4edda;
+            color: #155724;
+        }
+        .status-abnormal {
+            background-color: #f8d7da;
+            color: #721c24;
+        }
+        .status-pending {
+            background-color: #fff3cd;
+            color: #856404;
+        }
+        .status-rectifying {
+            background-color: #cce5ff;
+            color: #004085;
+        }
+        .status-closed {
+            background-color: #e2e3e5;
+            color: #383d41;
+        }
+        .level-yellow {
+            background-color: #fff3cd;
+            color: #856404;
+        }
+        .level-orange {
+            background-color: #ffe5cc;
+            color: #854d00;
+        }
+        .level-red {
+            background-color: #f8d7da;
+            color: #721c24;
+        }
+        .danger-overdue {
+            animation: pulse-danger 2s infinite;
+        }
+        @keyframes pulse-danger {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.7; }
+        }
+        .qr-container {
+            text-align: center;
+            padding: 20px;
+        }
+        .qr-container img {
+            max-width: 200px;
+            height: auto;
+        }
+        .photo-preview {
+            max-width: 100px;
+            max-height: 100px;
+            object-fit: cover;
+            border-radius: 4px;
+        }
+        .table-hover tbody tr:hover {
+            background-color: #fff5f5;
+        }
+        .btn-primary {
+            background-color: var(--primary-color);
+            border-color: var(--primary-color);
+        }
+        .btn-primary:hover {
+            background-color: var(--primary-dark);
+            border-color: var(--primary-dark);
+        }
+        .page-link {
+            color: var(--primary-color);
+        }
+        .page-item.active .page-link {
+            background-color: var(--primary-color);
+            border-color: var(--primary-color);
+        }
+        .alert {
+            border-radius: 8px;
+        }
+    </style>
+    {% block extra_css %}{% endblock %}
+</head>
+<body>
+    <nav class="navbar navbar-expand-lg navbar-dark bg-danger">
+        <div class="container-fluid">
+            <a class="navbar-brand" href="{{ url_for('main.index') }}">
+                <i class="bi bi-fire"></i> 消防安全巡查系统
+            </a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="navbarNav">
+                <ul class="navbar-nav ms-auto">
+                    {% if current_user.is_authenticated %}
+                    <li class="nav-item dropdown">
+                        <a class="nav-link dropdown-toggle text-white" href="#" id="userDropdown" role="button" data-bs-toggle="dropdown">
+                            <i class="bi bi-person-circle"></i> {{ current_user.name }}
+                        </a>
+                        <ul class="dropdown-menu dropdown-menu-end">
+                            <li><a class="dropdown-item" href="{{ url_for('auth.user_edit', id=current_user.id) }}">
+                                <i class="bi bi-person"></i> 个人信息
+                            </a></li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li><a class="dropdown-item" href="{{ url_for('auth.logout') }}">
+                                <i class="bi bi-box-arrow-right"></i> 退出登录
+                            </a></li>
+                        </ul>
+                    </li>
+                    {% else %}
+                    <li class="nav-item">
+                        <a class="nav-link text-white" href="{{ url_for('auth.login') }}">
+                            <i class="bi bi-box-arrow-in-right"></i> 登录
+                        </a>
+                    </li>
+                    {% endif %}
+                </ul>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container-fluid">
+        <div class="row">
+            {% if current_user.is_authenticated %}
+            <div class="col-md-2 sidebar d-none d-md-block">
+                <nav class="nav flex-column py-3">
+                    <a class="nav-link {% if request.endpoint == 'main.index' or request.endpoint == 'main.dashboard' %}active{% endif %}" 
+                       href="{{ url_for('main.index') }}">
+                        <i class="bi bi-house-door"></i> 首页
+                    </a>
+                    
+                    <h6 class="text-secondary px-3 mt-3 mb-2 small">设备管理</h6>
+                    <a class="nav-link {% if request.blueprint == 'devices' %}active{% endif %}" 
+                       href="{{ url_for('devices.index') }}">
+                        <i class="bi bi-boxes"></i> 设备台账
+                    </a>
+                    {% if current_user.has_role('administrator') or current_user.has_role('manager') %}
+                    <a class="nav-link" href="{{ url_for('devices.type_list') }}">
+                        <i class="bi bi-tags"></i> 设备类型
+                    </a>
+                    <a class="nav-link" href="{{ url_for('devices.location_list') }}">
+                        <i class="bi bi-geo-alt"></i> 位置管理
+                    </a>
+                    {% endif %}
+                    
+                    <h6 class="text-secondary px-3 mt-3 mb-2 small">巡查管理</h6>
+                    <a class="nav-link {% if request.endpoint and 'inspection.scan' in request.endpoint %}active{% endif %}" 
+                       href="{{ url_for('inspection.scan') }}">
+                        <i class="bi bi-qr-code-scan"></i> 扫码巡查
+                    </a>
+                    <a class="nav-link {% if request.endpoint and 'inspection.history' in request.endpoint %}active{% endif %}" 
+                       href="{{ url_for('inspection.history') }}">
+                        <i class="bi bi-clock-history"></i> 巡查历史
+                    </a>
+                    {% if current_user.has_role('administrator') or current_user.has_role('manager') %}
+                    <a class="nav-link {% if request.endpoint and 'inspection.item' in request.endpoint %}active{% endif %}" 
+                       href="{{ url_for('inspection.item_list') }}">
+                        <i class="bi bi-list-check"></i> 检查项配置
+                    </a>
+                    {% endif %}
+                    
+                    <h6 class="text-secondary px-3 mt-3 mb-2 small">隐患管理</h6>
+                    <a class="nav-link {% if request.blueprint == 'danger' and request.endpoint != 'danger.overdue' %}active{% endif %}" 
+                       href="{{ url_for('danger.index') }}">
+                        <i class="bi bi-exclamation-triangle"></i> 隐患台账
+                    </a>
+                    <a class="nav-link {% if request.endpoint == 'danger.overdue' %}active{% endif %}" 
+                       href="{{ url_for('danger.overdue') }}">
+                        <i class="bi bi-bell-fill"></i> 逾期预警
+                    </a>
+                    
+                    <h6 class="text-secondary px-3 mt-3 mb-2 small">报表管理</h6>
+                    <a class="nav-link {% if request.endpoint and 'reports.dashboard' in request.endpoint %}active{% endif %}" 
+                       href="{{ url_for('reports.dashboard') }}">
+                        <i class="bi bi-bar-chart"></i> 数据看板
+                    </a>
+                    <a class="nav-link {% if request.blueprint == 'reports' and request.endpoint != 'reports.dashboard' %}active{% endif %}" 
+                       href="{{ url_for('reports.index') }}">
+                        <i class="bi bi-file-earmark-text"></i> 巡查报告
+                    </a>
+                    
+                    {% if current_user.has_role('administrator') %}
+                    <h6 class="text-secondary px-3 mt-3 mb-2 small">系统管理</h6>
+                    <a class="nav-link {% if request.blueprint == 'auth' and request.endpoint not in ['auth.login', 'auth.logout', 'auth.user_edit'] %}active{% endif %}" 
+                       href="{{ url_for('auth.user_list') }}">
+                        <i class="bi bi-people"></i> 用户管理
+                    </a>
+                    {% endif %}
+                </nav>
+            </div>
+            {% endif %}
+            
+            <div class="{% if current_user.is_authenticated %}col-md-10{% else %}col-12{% endif %} py-4">
+                {% with messages = get_flashed_messages(with_categories=true) %}
+                    {% if messages %}
+                        {% for category, message in messages %}
+                            <div class="alert alert-{{ category }} alert-dismissible fade show" role="alert">
+                                {% if category == 'success' %}
+                                <i class="bi bi-check-circle-fill"></i>
+                                {% elif category == 'danger' or category == 'error' %}
+                                <i class="bi bi-exclamation-circle-fill"></i>
+                                {% elif category == 'warning' %}
+                                <i class="bi bi-exclamation-triangle-fill"></i>
+                                {% else %}
+                                <i class="bi bi-info-circle-fill"></i>
+                                {% endif %}
+                                {{ message }}
+                                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                            </div>
+                        {% endfor %}
+                    {% endif %}
+                {% endwith %}
+                
+                {% block content %}{% endblock %}
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    {% block extra_js %}{% endblock %}
+</body>
+</html>

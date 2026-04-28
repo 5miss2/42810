@@ -1,0 +1,221 @@
+{% extends "base.html" %}
+
+{% block title %}隐患台账 - 消防安全巡查系统{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h3><i class="bi bi-exclamation-triangle"></i> 隐患台账</h3>
+    <div class="btn-group">
+        <a href="{{ url_for('danger.overdue') }}" class="btn btn-outline-warning">
+            <i class="bi bi-bell"></i> 逾期预警
+        </a>
+        <a href="{{ url_for('devices.index') }}" class="btn btn-danger">
+            <i class="bi bi-plus-circle"></i> 上报隐患
+        </a>
+    </div>
+</div>
+
+<div class="row mb-4">
+    <div class="col-xl-2 col-md-4 mb-2">
+        <div class="card text-center">
+            <div class="card-body py-2">
+                <h4 class="mb-0">{{ stats.total }}</h4>
+                <p class="text-muted small mb-0">隐患总数</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-xl-2 col-md-4 mb-2">
+        <div class="card text-center border-warning">
+            <div class="card-body py-2">
+                <h4 class="mb-0 text-warning">{{ stats.pending }}</h4>
+                <p class="text-muted small mb-0">待处理</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-xl-2 col-md-4 mb-2">
+        <div class="card text-center border-primary">
+            <div class="card-body py-2">
+                <h4 class="mb-0 text-primary">{{ stats.rectifying }}</h4>
+                <p class="text-muted small mb-0">整改中</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-xl-2 col-md-4 mb-2">
+        <div class="card text-center border-success">
+            <div class="card-body py-2">
+                <h4 class="mb-0 text-success">{{ stats.closed }}</h4>
+                <p class="text-muted small mb-0">已关闭</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-xl-2 col-md-4 mb-2">
+        <div class="card text-center border-danger">
+            <div class="card-body py-2">
+                <h4 class="mb-0 text-danger danger-overdue">{{ stats.overdue }}</h4>
+                <p class="text-muted small mb-0">已逾期</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card mb-4">
+    <div class="card-body">
+        <form method="GET" class="row g-3">
+            <div class="col-md-2">
+                <label class="form-label small">状态</label>
+                <select name="status" class="form-select form-select-sm">
+                    <option value="">全部状态</option>
+                    <option value="pending" {% if current_filters.status == 'pending' %}selected{% endif %}>待处理</option>
+                    <option value="rectifying" {% if current_filters.status == 'rectifying' %}selected{% endif %}>整改中</option>
+                    <option value="pending_verify" {% if current_filters.status == 'pending_verify' %}selected{% endif %}>待审核</option>
+                    <option value="closed" {% if current_filters.status == 'closed' %}selected{% endif %}>已关闭</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small">隐患等级</label>
+                <select name="danger_level_id" class="form-select form-select-sm">
+                    <option value="">全部等级</option>
+                    {% for dl in danger_levels %}
+                    <option value="{{ dl.id }}" {% if current_filters.danger_level_id == dl.id %}selected{% endif %}>
+                        {{ dl.name }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small">设备</label>
+                <select name="device_id" class="form-select form-select-sm">
+                    <option value="">全部设备</option>
+                    {% for device in devices %}
+                    <option value="{{ device.id }}" {% if current_filters.device_id == device.id %}selected{% endif %}>
+                        {{ device.name }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small">是否逾期</label>
+                <select name="is_overdue" class="form-select form-select-sm">
+                    <option value="">全部</option>
+                    <option value="1" {% if current_filters.is_overdue == 1 %}selected{% endif %}>已逾期</option>
+                </select>
+            </div>
+            <div class="col-md-4 d-flex align-items-end">
+                <button type="submit" class="btn btn-sm btn-primary me-2">
+                    <i class="bi bi-search"></i> 搜索
+                </button>
+                <a href="{{ url_for('danger.index') }}" class="btn btn-sm btn-outline-secondary">
+                    <i class="bi bi-x-circle"></i> 重置
+                </a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-body">
+        {% if dangers %}
+        <div class="table-responsive">
+            <table class="table table-hover">
+                <thead class="table-light">
+                    <tr>
+                        <th>隐患标题</th>
+                        <th>设备</th>
+                        <th>隐患等级</th>
+                        <th>上报人</th>
+                        <th>上报时间</th>
+                        <th>整改期限</th>
+                        <th>状态</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for danger in dangers %}
+                    <tr {% if danger.is_overdue() %}class="table-warning"{% endif %}>
+                        <td>
+                            <a href="{{ url_for('danger.detail', id=danger.id) }}">
+                                {{ danger.title }}
+                            </a>
+                        </td>
+                        <td>{{ danger.device.name }}</td>
+                        <td>
+                            <span class="status-badge level-{{ danger.danger_level.color }}">
+                                {{ danger.danger_level.name }}
+                            </span>
+                        </td>
+                        <td>{{ danger.reporter.name }}</td>
+                        <td>{{ danger.reported_time.strftime('%Y-%m-%d %H:%M') }}</td>
+                        <td>
+                            {% if danger.deadline %}
+                                {% if danger.is_overdue() %}
+                                <span class="text-danger fw-bold">{{ danger.deadline.strftime('%Y-%m-%d') }} (逾期)</span>
+                                {% else %}
+                                {{ danger.deadline.strftime('%Y-%m-%d') }}
+                                {% endif %}
+                            {% else %}
+                            -
+                            {% endif %}
+                        </td>
+                        <td>
+                            <span class="status-badge status-{{ danger.status }}">
+                                {% if danger.status == 'pending' %}待处理
+                                {% elif danger.status == 'rectifying' %}整改中
+                                {% elif danger.status == 'pending_verify' %}待审核
+                                {% elif danger.status == 'closed' %}已关闭
+                                {% else %}{{ danger.status }}
+                                {% endif %}
+                            </span>
+                        </td>
+                        <td>
+                            <a href="{{ url_for('danger.detail', id=danger.id) }}" class="btn btn-sm btn-outline-primary">
+                                <i class="bi bi-eye"></i> 详情
+                            </a>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        
+        {% if pagination.pages > 1 %}
+        <nav class="mt-3">
+            <ul class="pagination justify-content-center">
+                {% if pagination.has_prev %}
+                <li class="page-item">
+                    <a class="page-link" href="{{ url_for('danger.index', page=pagination.prev_num, **current_filters) }}">上一页</a>
+                </li>
+                {% else %}
+                <li class="page-item disabled"><span class="page-link">上一页</span></li>
+                {% endif %}
+                
+                {% for page_num in pagination.iter_pages(left_edge=1, right_edge=1, left_current=2, right_current=3) %}
+                    {% if page_num %}
+                        {% if page_num == pagination.page %}
+                        <li class="page-item active"><span class="page-link">{{ page_num }}</span></li>
+                        {% else %}
+                        <li class="page-item">
+                            <a class="page-link" href="{{ url_for('danger.index', page=page_num, **current_filters) }}">{{ page_num }}</a>
+                        </li>
+                        {% endif %}
+                    {% else %}
+                    <li class="page-item disabled"><span class="page-link">...</span></li>
+                    {% endif %}
+                {% endfor %}
+                
+                {% if pagination.has_next %}
+                <li class="page-item">
+                    <a class="page-link" href="{{ url_for('danger.index', page=pagination.next_num, **current_filters) }}">下一页</a>
+                </li>
+                {% else %}
+                <li class="page-item disabled"><span class="page-link">下一页</span></li>
+                {% endif %}
+            </ul>
+        </nav>
+        {% endif %}
+        
+        {% else %}
+        <p class="text-muted text-center py-4">暂无隐患记录</p>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

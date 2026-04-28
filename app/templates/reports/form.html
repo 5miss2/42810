@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+
+{% block title %}{{ title }} - 消防安全巡查系统{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h3><i class="bi bi-file-earmark-plus"></i> {{ title }}</h3>
+    <a href="{{ url_for('reports.index') }}" class="btn btn-outline-secondary">
+        <i class="bi bi-arrow-left"></i> 返回列表
+    </a>
+</div>
+
+<div class="row">
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-body">
+                <form method="POST">
+                    {{ form.hidden_tag() }}
+                    
+                    <div class="mb-3">
+                        {{ form.title.label(class="form-label") }}
+                        {{ form.title(class="form-control", placeholder="请输入报告标题") }}
+                        {% for error in form.title.errors %}
+                        <div class="text-danger small">{{ error }}</div>
+                        {% endfor %}
+                    </div>
+                    
+                    <div class="mb-3">
+                        {{ form.report_type.label(class="form-label") }}
+                        {{ form.report_type(class="form-select") }}
+                        {% for error in form.report_type.errors %}
+                        <div class="text-danger small">{{ error }}</div>
+                        {% endfor %}
+                        <div class="form-text">
+                            <strong>日报：</strong>统计当天数据<br>
+                            <strong>周报：</strong>统计本周（周一至周日）数据<br>
+                            <strong>月报：</strong>统计当月数据<br>
+                            <strong>自定义：</strong>自行选择日期范围
+                        </div>
+                    </div>
+                    
+                    <div id="dateFields">
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                {{ form.start_date.label(class="form-label") }}
+                                {{ form.start_date(class="form-control", type="date") }}
+                                {% for error in form.start_date.errors %}
+                                <div class="text-danger small">{{ error }}</div>
+                                {% endfor %}
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                {{ form.end_date.label(class="form-label") }}
+                                {{ form.end_date(class="form-control", type="date") }}
+                                {% for error in form.end_date.errors %}
+                                <div class="text-danger small">{{ error }}</div>
+                                {% endfor %}
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="alert alert-info small">
+                        <i class="bi bi-info-circle"></i> 报告将根据选择的时间范围统计以下数据：
+                        <ul class="mb-0 mt-2">
+                            <li>设备巡查情况统计</li>
+                            <li>隐患数量及状态分布</li>
+                            <li>逾期隐患统计</li>
+                        </ul>
+                    </div>
+                    
+                    <div class="d-flex justify-content-end">
+                        <button type="reset" class="btn btn-secondary me-2">重置</button>
+                        {{ form.submit(class="btn btn-danger") }}
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const reportTypeSelect = document.querySelector('select[name="report_type"]');
+    const dateFields = document.getElementById('dateFields');
+    
+    function toggleDateFields() {
+        if (reportTypeSelect.value === 'custom') {
+            dateFields.style.display = 'block';
+        } else {
+            dateFields.style.display = 'none';
+        }
+    }
+    
+    reportTypeSelect.addEventListener('change', toggleDateFields);
+    toggleDateFields();
+});
+</script>
+{% endblock %}

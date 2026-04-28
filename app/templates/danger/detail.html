@@ -1,0 +1,209 @@
+{% extends "base.html" %}
+
+{% block title %}隐患详情 - 消防安全巡查系统{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h3><i class="bi bi-exclamation-triangle"></i> 隐患详情</h3>
+    <a href="{{ url_for('danger.index') }}" class="btn btn-outline-secondary">
+        <i class="bi bi-arrow-left"></i> 返回列表
+    </a>
+</div>
+
+<div class="row">
+    <div class="col-md-5">
+        <div class="card mb-4">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5 class="mb-0">基本信息</h5>
+                {% if danger.is_overdue() and danger.status != 'closed' %}
+                <span class="badge bg-danger danger-overdue">已逾期</span>
+                {% endif %}
+            </div>
+            <div class="card-body">
+                <table class="table table-borderless table-sm">
+                    <tr>
+                        <th style="width: 100px;">隐患标题</th>
+                        <td>{{ danger.title }}</td>
+                    </tr>
+                    <tr>
+                        <th>关联设备</th>
+                        <td>
+                            <a href="{{ url_for('devices.detail', id=danger.device.id) }}">
+                                {{ danger.device.name }}
+                            </a>
+                        </td>
+                    </tr>
+                    <tr>
+                        <th>隐患等级</th>
+                        <td>
+                            <span class="status-badge level-{{ danger.danger_level.color }}">
+                                {{ danger.danger_level.name }}
+                            </span>
+                        </td>
+                    </tr>
+                    <tr>
+                        <th>上报人</th>
+                        <td>{{ danger.reporter.name }}</td>
+                    </tr>
+                    <tr>
+                        <th>上报时间</th>
+                        <td>{{ danger.reported_time.strftime('%Y-%m-%d %H:%M') }}</td>
+                    </tr>
+                    <tr>
+                        <th>整改期限</th>
+                        <td>
+                            {% if danger.deadline %}
+                                {% if danger.is_overdue() %}
+                                <span class="text-danger fw-bold">{{ danger.deadline.strftime('%Y-%m-%d') }}</span>
+                                {% else %}
+                                {{ danger.deadline.strftime('%Y-%m-%d') }}
+                                {% endif %}
+                            {% else %}
+                            -
+                            {% endif %}
+                        </td>
+                    </tr>
+                    <tr>
+                        <th>当前状态</th>
+                        <td>
+                            <span class="status-badge status-{{ danger.status }}">
+                                {% if danger.status == 'pending' %}待处理
+                                {% elif danger.status == 'rectifying' %}整改中
+                                {% elif danger.status == 'pending_verify' %}待审核
+                                {% elif danger.status == 'closed' %}已关闭
+                                {% else %}{{ danger.status }}
+                                {% endif %}
+                            </span>
+                        </td>
+                    </tr>
+                </table>
+            </div>
+        </div>
+        
+        <div class="card mb-4">
+            <div class="card-header">
+                <h5 class="mb-0">隐患描述</h5>
+            </div>
+            <div class="card-body">
+                <p class="mb-0">{{ danger.description }}</p>
+            </div>
+        </div>
+        
+        {% if danger.photo_urls %}
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0">隐患照片</h5>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    {% for photo_url in danger.photo_urls.split(',') %}
+                    {% if photo_url %}
+                    <div class="col-md-4 mb-2">
+                        <a href="{{ photo_url }}" target="_blank">
+                            <img src="{{ photo_url }}" alt="隐患照片" class="img-thumbnail photo-preview" style="width: 100%;">
+                        </a>
+                    </div>
+                    {% endif %}
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+    
+    <div class="col-md-7">
+        {% if danger.status != 'closed' %}
+        <div class="card mb-4 border-warning">
+            <div class="card-header bg-warning text-white">
+                <h5 class="mb-0"><i class="bi bi-wrench"></i> 处理操作</h5>
+            </div>
+            <div class="card-body">
+                <form method="POST" action="{{ url_for('danger.handle', id=danger.id) }}" enctype="multipart/form-data">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            {{ form.action.label(class="form-label") }}
+                            {{ form.action(class="form-select") }}
+                        </div>
+                    </div>
+                    
+                    <div class="mb-3">
+                        {{ form.description.label(class="form-label") }}
+                        {{ form.description(class="form-control", rows="3", placeholder="请输入处理说明") }}
+                    </div>
+                    
+                    <div class="mb-3">
+                        {{ form.photos.label(class="form-label") }}
+                        {{ form.photos(class="form-control", multiple=True) }}
+                        <div class="form-text">整改照片，支持 jpg、png、gif 格式</div>
+                    </div>
+                    
+                    <div class="d-flex justify-content-end">
+                        {{ form.submit(class="btn btn-warning") }}
+                    </div>
+                </form>
+            </div>
+        </div>
+        {% endif %}
+        
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5 class="mb-0"><i class="bi bi-clock-history"></i> 整改跟踪记录</h5>
+                <span class="badge bg-secondary">{{ rectifications|length }} 条记录</span>
+            </div>
+            <div class="card-body">
+                {% if rectifications %}
+                <div class="timeline">
+                    {% for rect in rectifications %}
+                    <div class="card mb-3">
+                        <div class="card-header py-2 d-flex justify-content-between align-items-center">
+                            <div>
+                                <span class="badge 
+                                    {% if rect.action == 'assign' %}bg-info
+                                    {% elif rect.action == 'rectify' %}bg-primary
+                                    {% elif rect.action == 'verify' %}bg-success
+                                    {% elif rect.action == 'reject' %}bg-danger
+                                    {% elif rect.action == 'close' %}bg-secondary
+                                    {% else %}bg-secondary{% endif %}">
+                                    {% if rect.action == 'assign' %}指派整改
+                                    {% elif rect.action == 'rectify' %}完成整改
+                                    {% elif rect.action == 'verify' %}审核通过
+                                    {% elif rect.action == 'reject' %}驳回
+                                    {% elif rect.action == 'close' %}关闭
+                                    {% else %}{{ rect.action }}
+                                    {% endif %}
+                                </span>
+                                {% if rect.handler %}
+                                <small class="text-muted ms-2">由 {{ rect.handler.name }} 处理</small>
+                                {% endif %}
+                            </div>
+                            <small class="text-muted">{{ rect.handled_at.strftime('%Y-%m-%d %H:%M') }}</small>
+                        </div>
+                        <div class="card-body py-2">
+                            <p class="mb-2">{{ rect.description }}</p>
+                            {% if rect.photo_urls %}
+                            <div class="row">
+                                {% for photo_url in rect.photo_urls.split(',') %}
+                                {% if photo_url %}
+                                <div class="col-md-3">
+                                    <a href="{{ photo_url }}" target="_blank">
+                                        <img src="{{ photo_url }}" alt="整改照片" class="img-thumbnail photo-preview">
+                                    </a>
+                                </div>
+                                {% endif %}
+                                {% endfor %}
+                            </div>
+                            {% endif %}
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <p class="text-muted text-center py-4">暂无整改记录</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
