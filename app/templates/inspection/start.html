@@ -2,17 +2,144 @@
 
 {% block title %}开始巡查 - 消防安全巡查系统{% endblock %}
 
+{% block extra_css %}
+<style>
+.progress-container {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    background: white;
+    padding: 15px 0;
+    border-bottom: 1px solid #eee;
+}
+.inspection-item-card {
+    transition: all 0.3s ease;
+}
+.inspection-item-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+}
+.inspection-item-card.abnormal {
+    border: 2px solid #dc3545;
+    background-color: #fff5f5;
+}
+.inspection-item-card.completed {
+    border-left: 4px solid #28a745;
+}
+.item-indicator {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    display: inline-block;
+    margin-right: 8px;
+}
+.indicator-pending {
+    background-color: #ccc;
+}
+.indicator-normal {
+    background-color: #28a745;
+}
+.indicator-abnormal {
+    background-color: #dc3545;
+}
+.quick-action-btn {
+    min-width: 100px;
+    padding: 12px 20px;
+    font-size: 16px;
+}
+.floating-btn {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    z-index: 1000;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+}
+.save-indicator {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    background: rgba(0,0,0,0.8);
+    color: white;
+    padding: 15px 30px;
+    border-radius: 8px;
+    z-index: 2000;
+    display: none;
+}
+@keyframes fadeInOut {
+    0%, 100% { opacity: 0; }
+    20%, 80% { opacity: 1; }
+}
+.save-indicator.show {
+    display: block;
+    animation: fadeInOut 2s ease-in-out;
+}
+.photo-preview-container {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 10px;
+}
+.photo-preview {
+    width: 80px;
+    height: 80px;
+    object-fit: cover;
+    border-radius: 4px;
+    border: 2px solid #ddd;
+}
+.navigation-steps {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 20px;
+}
+.mobile-only {
+    display: none;
+}
+@media (max-width: 768px) {
+    .mobile-only {
+        display: block;
+    }
+    .desktop-only {
+        display: none;
+    }
+    .quick-action-btn {
+        min-width: auto;
+        padding: 10px 15px;
+        font-size: 14px;
+    }
+}
+.unsaved-changes-warning {
+    background-color: #fff3cd;
+    border: 1px solid #ffc107;
+    border-radius: 4px;
+    padding: 10px 15px;
+    margin-bottom: 15px;
+    display: none;
+}
+</style>
+{% endblock %}
+
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-4">
-    <h3><i class="bi bi-check2-square"></i> 开始巡查</h3>
-    <div class="btn-group">
-        <a href="{{ url_for('inspection.scan') }}" class="btn btn-outline-secondary">
-            <i class="bi bi-arrow-left"></i> 返回扫码
-        </a>
-        <a href="{{ url_for('devices.detail', id=device.id) }}" class="btn btn-outline-info">
-            <i class="bi bi-box"></i> 设备详情
-        </a>
+<div class="progress-container">
+    <div class="d-flex justify-content-between align-items-center mb-2">
+        <h5 class="mb-0">
+            <i class="bi bi-check2-square"></i> 巡查进度
+        </h5>
+        <div>
+            <span class="badge bg-secondary" id="completedCount">0</span> / 
+            <span class="badge bg-secondary" id="totalCount">{{ items|length }}</span>
+            <button type="button" class="btn btn-sm btn-outline-secondary ms-2" id="saveDraftBtn">
+                <i class="bi bi-save"></i> 保存草稿
+            </button>
+        </div>
     </div>
+    <div class="progress" style="height: 10px;">
+        <div class="progress-bar bg-danger" id="progressBar" role="progressbar" style="width: 0%" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+    </div>
+</div>
+
+<div class="unsaved-changes-warning" id="unsavedWarning">
+    <i class="bi bi-exclamation-triangle"></i> 您有未保存的更改，请记得保存或提交
 </div>
 
 <div class="card mb-4">
@@ -25,10 +152,18 @@
                     {{ device.device_type.name }} | 
                     {{ device.location.name if device.location else '未指定位置' }}
                 </p>
+                {% if device.is_overdue() %}
+                <div class="alert alert-danger mt-2 mb-0 py-1 px-2" style="display: inline-block;">
+                    <i class="bi bi-exclamation-circle"></i> 该设备巡查已逾期，请尽快完成
+                </div>
+                {% endif %}
             </div>
-            <div class="col-md-6 text-md-end">
+            <div class="col-md-6 text-md-end mt-3 mt-md-0">
                 <span class="text-muted">巡查人：</span>
                 <strong>{{ current_user.name }}</strong>
+                <br>
+                <span class="text-muted">开始时间：</span>
+                <strong id="startTime">{{ datetime.utcnow().strftime('%Y-%m-%d %H:%M') }}</strong>
             </div>
         </div>
     </div>
@@ -37,13 +172,15 @@
 {% if items %}
 <form method="POST" enctype="multipart/form-data" id="inspectionForm">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="device_id" value="{{ device.id }}">
     
     {% for item in items %}
-    <div class="card mb-3">
+    <div class="card mb-3 inspection-item-card" id="itemCard_{{ item.id }}" data-item-id="{{ item.id }}">
         <div class="card-header">
             <div class="d-flex justify-content-between align-items-center">
                 <span>
-                    <span class="badge bg-secondary me-2">{{ loop.index }}</span>
+                    <span class="item-indicator indicator-pending" id="indicator_{{ item.id }}"></span>
+                    <span class="badge bg-secondary me-2">{{ loop.index }}/{{ items|length }}</span>
                     <strong>{{ item.name }}</strong>
                     {% if item.required %}
                     <span class="text-danger">*</span>
@@ -59,29 +196,52 @@
         </div>
         <div class="card-body">
             {% if item.description %}
-            <p class="text-muted small mb-3"><i class="bi bi-info-circle"></i> {{ item.description }}</p>
+            <div class="alert alert-info py-2 px-3 mb-3">
+                <i class="bi bi-info-circle"></i> {{ item.description }}
+            </div>
             {% endif %}
             
             {% if item.check_type == 'boolean' %}
-            <div class="d-flex gap-3">
-                <div class="form-check form-check-inline">
-                    <input class="form-check-input" type="radio" name="pass_{{ item.id }}" id="pass_{{ item.id }}_1" value="1" checked>
-                    <label class="form-check-label text-success fw-bold" for="pass_{{ item.id }}_1">
-                        <i class="bi bi-check-circle"></i> 正常
-                    </label>
-                </div>
-                <div class="form-check form-check-inline">
-                    <input class="form-check-input" type="radio" name="pass_{{ item.id }}" id="pass_{{ item.id }}_0" value="0">
-                    <label class="form-check-label text-danger fw-bold" for="pass_{{ item.id }}_0">
-                        <i class="bi bi-x-circle"></i> 异常
-                    </label>
+            <div class="d-flex flex-wrap gap-3">
+                <label class="btn btn-outline-success quick-action-btn">
+                    <input type="radio" name="pass_{{ item.id }}" id="pass_{{ item.id }}_1" value="1" class="btn-check" checked 
+                           onchange="updateItemStatus({{ item.id }}, true)">
+                    <i class="bi bi-check-circle-fill"></i> 正常
+                </label>
+                <label class="btn btn-outline-danger quick-action-btn">
+                    <input type="radio" name="pass_{{ item.id }}" id="pass_{{ item.id }}_0" value="0" class="btn-check"
+                           onchange="updateItemStatus({{ item.id }}, false)">
+                    <i class="bi bi-x-circle-fill"></i> 异常
+                </label>
+            </div>
+            
+            <div class="mt-3" id="extraFields_{{ item.id }}" style="display: none;">
+                <div class="card card-body bg-light">
+                    <h6 class="mb-3"><i class="bi bi-exclamation-triangle text-warning"></i> 异常情况详情</h6>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">备注说明 <span class="text-danger">*</span></label>
+                            <textarea name="notes_{{ item.id }}" class="form-control" rows="3" 
+                                      placeholder="请详细描述异常情况..."
+                                      onchange="markUnsaved()"></textarea>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">拍照取证</label>
+                            <input type="file" name="photo_{{ item.id }}" class="form-control" accept="image/*" multiple
+                                   onchange="previewPhotos(this, {{ item.id }})">
+                            <div class="form-text">支持 jpg、png、gif 格式，可多选</div>
+                            <div class="photo-preview-container" id="photoPreview_{{ item.id }}"></div>
+                        </div>
+                    </div>
                 </div>
             </div>
+            
             {% elif item.check_type == 'select' %}
             <div class="row">
                 <div class="col-md-6">
-                    <select name="item_{{ item.id }}" class="form-select">
-                        <option value="">请选择</option>
+                    <select name="item_{{ item.id }}" class="form-select form-select-lg" 
+                            onchange="updateItemStatus({{ item.id }}, true); markUnsaved()">
+                        <option value="">请选择检查结果</option>
                         {% if item.check_options %}
                             {% for option in item.check_options.strip().split('\n') %}
                             <option value="{{ option.strip() }}">{{ option.strip() }}</option>
@@ -90,49 +250,56 @@
                     </select>
                 </div>
             </div>
+            
             {% elif item.check_type == 'text' %}
             <div class="row">
                 <div class="col-md-8">
-                    <textarea name="item_{{ item.id }}" class="form-control" rows="2" placeholder="请输入检查结果"></textarea>
+                    <textarea name="item_{{ item.id }}" class="form-control" rows="3" 
+                              placeholder="请输入检查结果..."
+                              onchange="updateItemStatus({{ item.id }}, true); markUnsaved()"></textarea>
                 </div>
             </div>
             {% endif %}
-            
-            <div class="mt-3" id="item_{{ item.id }}_extra" style="display: none;">
-                <div class="row">
-                    <div class="col-md-6 mb-2">
-                        <label class="form-label">备注说明</label>
-                        <textarea name="notes_{{ item.id }}" class="form-control" rows="2" placeholder="请输入异常情况说明"></textarea>
-                    </div>
-                    <div class="col-md-6 mb-2">
-                        <label class="form-label">拍照取证</label>
-                        <input type="file" name="photo_{{ item.id }}" class="form-control" accept="image/*">
-                        <div class="form-text">支持 jpg、png、gif 格式</div>
-                    </div>
-                </div>
-            </div>
         </div>
     </div>
     {% endfor %}
     
     <div class="card mb-4">
         <div class="card-header">
-            <h6 class="mb-0">巡查备注</h6>
+            <h6 class="mb-0"><i class="bi bi-pencil"></i> 巡查备注（可选）</h6>
         </div>
         <div class="card-body">
-            <textarea name="notes" class="form-control" rows="2" placeholder="输入此次巡查的整体备注信息（可选）"></textarea>
+            <textarea name="notes" id="overallNotes" class="form-control" rows="2" 
+                      placeholder="输入此次巡查的整体备注信息..."
+                      onchange="markUnsaved()"></textarea>
         </div>
     </div>
     
-    <div class="d-flex justify-content-end">
-        <button type="button" class="btn btn-secondary me-2" onclick="window.history.back()">
+    <div class="navigation-steps">
+        <button type="button" class="btn btn-secondary" onclick="confirmCancel()">
             <i class="bi bi-x"></i> 取消
         </button>
-        <button type="submit" class="btn btn-danger">
-            <i class="bi bi-check-lg"></i> 提交巡查
+        <div class="btn-group">
+            <button type="button" class="btn btn-outline-secondary" id="saveDraftBtn2">
+                <i class="bi bi-save"></i> 保存草稿
+            </button>
+            <button type="button" class="btn btn-danger" id="submitBtn">
+                <i class="bi bi-check-lg"></i> 提交巡查
+            </button>
+        </div>
+    </div>
+    
+    <div class="floating-btn d-md-none">
+        <button type="button" class="btn btn-danger btn-lg rounded-circle" style="width: 60px; height: 60px;" id="quickSubmitBtn">
+            <i class="bi bi-check-lg"></i>
         </button>
     </div>
 </form>
+
+<div class="save-indicator" id="saveIndicator">
+    <i class="bi bi-check-circle"></i> 草稿已保存
+</div>
+
 {% else %}
 <div class="card">
     <div class="card-body text-center py-5">
@@ -147,23 +314,332 @@
     </div>
 </div>
 {% endif %}
+
+<div class="modal fade" id="confirmModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="confirmModalTitle">确认</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body" id="confirmModalBody">
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-danger" id="confirmModalBtn">确认</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="validationErrorsModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header bg-warning text-white">
+                <h5 class="modal-title"><i class="bi bi-exclamation-triangle"></i> 验证不通过</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body" id="validationErrorsBody">
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-warning" data-bs-dismiss="modal">返回修改</button>
+            </div>
+        </div>
+    </div>
+</div>
 {% endblock %}
 
 {% block extra_js %}
 <script>
+const totalItems = {{ items|length }};
+const deviceId = {{ device.id }};
+const requiredItemIds = [
+    {% for item in items %}
+        {% if item.required %}
+            {{ item.id }},
+        {% endif %}
+    {% endfor %}
+];
+const itemCheckTypes = {
+    {% for item in items %}
+        {{ item.id }}: '{{ item.check_type }}',
+    {% endfor %}
+};
+
+let hasUnsavedChanges = false;
+let draftKey = 'inspection_draft_' + deviceId + '_' + {{ current_user.id }};
+
 document.addEventListener('DOMContentLoaded', function() {
-    document.querySelectorAll('input[name^="pass_"]').forEach(function(radio) {
-        radio.addEventListener('change', function() {
-            const itemId = this.name.split('_')[1];
-            const extraDiv = document.getElementById('item_' + itemId + '_extra');
-            
-            if (this.value === '0') {
-                extraDiv.style.display = 'block';
-            } else {
-                extraDiv.style.display = 'none';
-            }
-        });
+    loadDraft();
+    updateProgress();
+    
+    document.getElementById('saveDraftBtn').addEventListener('click', saveDraft);
+    document.getElementById('saveDraftBtn2').addEventListener('click', saveDraft);
+    document.getElementById('submitBtn').addEventListener('click', validateAndSubmit);
+    document.getElementById('quickSubmitBtn').addEventListener('click', validateAndSubmit);
+    
+    document.querySelectorAll('input, textarea, select').forEach(function(el) {
+        el.addEventListener('change', markUnsaved);
+        el.addEventListener('input', markUnsaved);
+    });
+    
+    window.addEventListener('beforeunload', function(e) {
+        if (hasUnsavedChanges) {
+            e.preventDefault();
+            e.returnValue = '您有未保存的更改，确定要离开吗？';
+            return e.returnValue;
+        }
     });
 });
+
+function updateItemStatus(itemId, isNormal) {
+    const indicator = document.getElementById('indicator_' + itemId);
+    const card = document.getElementById('itemCard_' + itemId);
+    const extraFields = document.getElementById('extraFields_' + itemId);
+    
+    if (indicator) {
+        indicator.classList.remove('indicator-pending', 'indicator-normal', 'indicator-abnormal');
+        if (isNormal) {
+            indicator.classList.add('indicator-normal');
+        } else {
+            indicator.classList.add('indicator-abnormal');
+        }
+    }
+    
+    if (card) {
+        card.classList.remove('abnormal');
+        card.classList.add('completed');
+        if (!isNormal) {
+            card.classList.add('abnormal');
+        }
+    }
+    
+    if (extraFields) {
+        if (!isNormal) {
+            extraFields.style.display = 'block';
+        } else {
+            extraFields.style.display = 'none';
+        }
+    }
+    
+    updateProgress();
+    markUnsaved();
+}
+
+function updateProgress() {
+    let completed = 0;
+    
+    {% for item in items %}
+        {% if item.check_type == 'boolean' %}
+            const radio_{{ item.id }} = document.querySelector('input[name="pass_{{ item.id }}"]:checked');
+            if (radio_{{ item.id }}) completed++;
+        {% elif item.check_type == 'select' %}
+            const select_{{ item.id }} = document.querySelector('select[name="item_{{ item.id }}"]');
+            if (select_{{ item.id }} && select_{{ item.id }}.value) completed++;
+        {% elif item.check_type == 'text' %}
+            const text_{{ item.id }} = document.querySelector('textarea[name="item_{{ item.id }}"]');
+            if (text_{{ item.id }} && text_{{ item.id }}.value.trim()) completed++;
+        {% endif %}
+    {% endfor %}
+    
+    const percentage = totalItems > 0 ? Math.round((completed / totalItems) * 100) : 0;
+    
+    document.getElementById('completedCount').textContent = completed;
+    document.getElementById('progressBar').style.width = percentage + '%';
+    document.getElementById('progressBar').setAttribute('aria-valuenow', percentage);
+}
+
+function markUnsaved() {
+    hasUnsavedChanges = true;
+    document.getElementById('unsavedWarning').style.display = 'block';
+}
+
+function markSaved() {
+    hasUnsavedChanges = false;
+    document.getElementById('unsavedWarning').style.display = 'none';
+}
+
+function saveDraft() {
+    const formData = new FormData(document.getElementById('inspectionForm'));
+    const draft = {};
+    
+    draft.deviceId = deviceId;
+    draft.timestamp = new Date().toISOString();
+    draft.values = {};
+    draft.notes = document.getElementById('overallNotes').value;
+    
+    {% for item in items %}
+        {% if item.check_type == 'boolean' %}
+            const radioPass_{{ item.id }} = document.querySelector('input[name="pass_{{ item.id }}"]:checked');
+            draft.values['pass_{{ item.id }}'] = radioPass_{{ item.id }} ? radioPass_{{ item.id }}.value : '1';
+        {% elif item.check_type == 'select' %}
+            const selectVal_{{ item.id }} = document.querySelector('select[name="item_{{ item.id }}"]');
+            draft.values['item_{{ item.id }}'] = selectVal_{{ item.id }} ? selectVal_{{ item.id }}.value : '';
+        {% elif item.check_type == 'text' %}
+            const textVal_{{ item.id }} = document.querySelector('textarea[name="item_{{ item.id }}"]');
+            draft.values['item_{{ item.id }}'] = textVal_{{ item.id }} ? textVal_{{ item.id }}.value : '';
+        {% endif %}
+        
+        const notes_{{ item.id }} = document.querySelector('textarea[name="notes_{{ item.id }}"]');
+        draft.values['notes_{{ item.id }}'] = notes_{{ item.id }} ? notes_{{ item.id }}.value : '';
+    {% endfor %}
+    
+    localStorage.setItem(draftKey, JSON.stringify(draft));
+    
+    const indicator = document.getElementById('saveIndicator');
+    indicator.classList.add('show');
+    setTimeout(() => indicator.classList.remove('show'), 2000);
+    
+    markSaved();
+}
+
+function loadDraft() {
+    const saved = localStorage.getItem(draftKey);
+    if (!saved) return;
+    
+    try {
+        const draft = JSON.parse(saved);
+        
+        if (confirm('检测到上次未完成的巡查草稿，是否恢复？\n保存时间：' + new Date(draft.timestamp).toLocaleString())) {
+            if (draft.notes) {
+                document.getElementById('overallNotes').value = draft.notes;
+            }
+            
+            for (const [key, value] of Object.entries(draft.values)) {
+                const el = document.querySelector('[name="' + key + '"]');
+                if (el) {
+                    if (el.type === 'radio') {
+                        const radio = document.querySelector('[name="' + key + '"][value="' + value + '"]');
+                        if (radio) {
+                            radio.checked = true;
+                            const itemId = parseInt(key.split('_')[1]);
+                            const isNormal = value === '1';
+                            updateItemStatus(itemId, isNormal);
+                        }
+                    } else {
+                        el.value = value;
+                        if (key.startsWith('pass_')) {
+                            const itemId = parseInt(key.split('_')[1]);
+                            updateItemStatus(itemId, value === '1');
+                        }
+                    }
+                }
+            }
+            
+            updateProgress();
+        }
+    } catch (e) {
+        console.error('Failed to load draft:', e);
+    }
+}
+
+async function validateAndSubmit() {
+    const errors = [];
+    const missingItems = [];
+    
+    {% for item in items %}
+        {% if item.required %}
+            {% if item.check_type == 'boolean' %}
+                const r_{{ item.id }} = document.querySelector('input[name="pass_{{ item.id }}"]:checked');
+                if (!r_{{ item.id }} && itemCheckTypes[{{ item.id }}] === 'boolean') {
+                    missingItems.push('{{ item.name }}');
+                }
+            {% elif item.check_type == 'select' %}
+                const s_{{ item.id }} = document.querySelector('select[name="item_{{ item.id }}"]');
+                if (!s_{{ item.id }} || !s_{{ item.id }}.value) {
+                    missingItems.push('{{ item.name }}');
+                }
+            {% elif item.check_type == 'text' %}
+                const t_{{ item.id }} = document.querySelector('textarea[name="item_{{ item.id }}"]');
+                if (!t_{{ item.id }} || !t_{{ item.id }}.value.trim()) {
+                    missingItems.push('{{ item.name }}');
+                }
+            {% endif %}
+            
+            const isAbnormal_{{ item.id }} = document.querySelector('input[name="pass_{{ item.id }}"][value="0"]:checked');
+            if (isAbnormal_{{ item.id }}) {
+                const notes_{{ item.id }} = document.querySelector('textarea[name="notes_{{ item.id }}"]');
+                if (!notes_{{ item.id }} || !notes_{{ item.id }}.value.trim()) {
+                    errors.push('检查项 "{{ item.name }}" 标记为异常，请填写备注说明');
+                }
+            }
+        {% endif %}
+    {% endfor %}
+    
+    if (missingItems.length > 0) {
+        errors.unshift('以下必填项未完成：' + missingItems.join('、'));
+    }
+    
+    if (errors.length > 0) {
+        document.getElementById('validationErrorsBody').innerHTML = 
+            '<ul class="list-group list-group-flush">' + 
+            errors.map(e => '<li class="list-group-item list-group-item-warning"><i class="bi bi-exclamation-circle"></i> ' + e + '</li>').join('') +
+            '</ul>';
+        new bootstrap.Modal(document.getElementById('validationErrorsModal')).show();
+        return;
+    }
+    
+    showConfirmModal(
+        '确认提交',
+        '确认要提交此次巡查吗？提交后无法修改。',
+        function() {
+            document.getElementById('inspectionForm').submit();
+        }
+    );
+}
+
+function showConfirmModal(title, message, onConfirm) {
+    document.getElementById('confirmModalTitle').textContent = title;
+    document.getElementById('confirmModalBody').textContent = message;
+    
+    const modal = new bootstrap.Modal(document.getElementById('confirmModal'));
+    const confirmBtn = document.getElementById('confirmModalBtn');
+    
+    confirmBtn.onclick = function() {
+        modal.hide();
+        localStorage.removeItem(draftKey);
+        markSaved();
+        onConfirm();
+    };
+    
+    modal.show();
+}
+
+function confirmCancel() {
+    if (hasUnsavedChanges) {
+        showConfirmModal(
+            '确认取消',
+            '您有未保存的更改，确定要取消此次巡查吗？',
+            function() {
+                localStorage.removeItem(draftKey);
+                window.history.back();
+            }
+        );
+    } else {
+        window.history.back();
+    }
+}
+
+function previewPhotos(input, itemId) {
+    const previewContainer = document.getElementById('photoPreview_' + itemId);
+    previewContainer.innerHTML = '';
+    
+    if (input.files && input.files.length > 0) {
+        for (let i = 0; i < input.files.length; i++) {
+            const file = input.files[i];
+            if (file.type.match('image.*')) {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    const img = document.createElement('img');
+                    img.className = 'photo-preview';
+                    img.src = e.target.result;
+                    previewContainer.appendChild(img);
+                };
+                reader.readAsDataURL(file);
+            }
+        }
+    }
+    markUnsaved();
+}
 </script>
 {% endblock %}

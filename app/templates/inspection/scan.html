@@ -2,6 +2,76 @@
 
 {% block title %}扫码巡查 - 消防安全巡查系统{% endblock %}
 
+{% block extra_css %}
+<style>
+#video-container {
+    position: relative;
+    width: 100%;
+    max-width: 400px;
+    margin: 0 auto;
+}
+#video-preview {
+    width: 100%;
+    border-radius: 8px;
+    border: 3px dashed #dc3545;
+}
+#scan-overlay {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 200px;
+    height: 200px;
+    border: 4px solid #dc3545;
+    border-radius: 8px;
+    pointer-events: none;
+}
+#scan-overlay::before,
+#scan-overlay::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 3px;
+    background: #dc3545;
+    animation: scan-line 2s linear infinite;
+}
+#scan-overlay::before {
+    top: 0;
+}
+#scan-overlay::after {
+    bottom: 0;
+    animation-delay: 1s;
+}
+@keyframes scan-line {
+    0%, 100% { opacity: 0; }
+    50% { opacity: 1; }
+}
+.search-result-item {
+    cursor: pointer;
+    transition: background-color 0.2s;
+}
+.search-result-item:hover {
+    background-color: #fff5f5;
+}
+.recent-device-card {
+    border-left: 4px solid #dc3545;
+    transition: transform 0.2s, box-shadow 0.2s;
+}
+.recent-device-card:hover {
+    transform: translateX(5px);
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+}
+.scan-success-animation {
+    animation: pulse-success 0.5s ease-in-out;
+}
+@keyframes pulse-success {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.05); }
+}
+</style>
+{% endblock %}
+
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-4">
     <h3><i class="bi bi-qr-code-scan"></i> 扫码巡查</h3>
@@ -10,41 +80,78 @@
     </a>
 </div>
 
-<div class="row justify-content-center">
-    <div class="col-md-8">
-        <div class="card text-center mb-4">
-            <div class="card-body py-5">
-                <i class="bi bi-qr-code-scan text-danger" style="font-size: 5rem;"></i>
-                <h4 class="mt-3">扫描设备二维码</h4>
-                <p class="text-muted">使用手机或扫码设备扫描设备上的二维码开始巡查</p>
-                
-                <div class="row justify-content-center mt-4">
-                    <div class="col-md-6">
-                        <form method="POST" action="{{ url_for('inspection.scan_process') }}">
-                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                            
-                            <div class="mb-3">
-                                <label class="form-label">或手动输入设备ID</label>
-                                <div class="input-group">
-                                    <input type="number" name="device_id" class="form-control" placeholder="输入设备ID">
-                                    <button type="submit" class="btn btn-danger">
-                                        <i class="bi bi-search"></i> 查找
-                                    </button>
-                                </div>
-                            </div>
-                            
-                            <div class="mb-3">
-                                <label class="form-label">或扫描二维码数据</label>
-                                <div class="input-group">
-                                    <input type="text" name="qr_data" class="form-control" placeholder="扫码结果或手动输入">
-                                    <button type="submit" class="btn btn-danger">
-                                        <i class="bi bi-qr-code"></i> 识别
-                                    </button>
-                                </div>
-                            </div>
-                        </form>
+<div class="row">
+    <div class="col-lg-6 mb-4">
+        <div class="card">
+            <div class="card-header bg-danger text-white d-flex justify-content-between align-items-center">
+                <h5 class="mb-0"><i class="bi bi-camera"></i> 摄像头扫码</h5>
+                <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" id="cameraToggle">
+                    <label class="form-check-label text-white" for="cameraToggle">开启</label>
+                </div>
+            </div>
+            <div class="card-body text-center">
+                <div id="video-container" style="display: none;">
+                    <video id="video-preview" autoplay playsinline></video>
+                    <div id="scan-overlay"></div>
+                    <canvas id="qr-canvas" style="display: none;"></canvas>
+                </div>
+                <div id="camera-placeholder">
+                    <i class="bi bi-camera-video-off text-muted" style="font-size: 5rem;"></i>
+                    <p class="text-muted mt-3">点击上方开关开启摄像头扫码</p>
+                </div>
+                <div id="scan-result" style="display: none;" class="mt-3">
+                    <div class="alert alert-success scan-success-animation">
+                        <i class="bi bi-check-circle-fill"></i>
+                        <span id="scan-result-text">识别成功</span>
+                    </div>
+                    <a id="start-inspection-btn" href="#" class="btn btn-danger">
+                        <i class="bi bi-check2-square"></i> 开始巡查
+                    </a>
+                </div>
+                <div id="camera-error" style="display: none;" class="alert alert-danger mt-3">
+                    <i class="bi bi-exclamation-circle"></i>
+                    <span id="camera-error-text">无法访问摄像头</span>
+                </div>
+            </div>
+        </div>
+        
+        <div class="card mt-4">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="bi bi-search"></i> 设备搜索</h5>
+            </div>
+            <div class="card-body">
+                <div class="mb-3">
+                    <div class="input-group">
+                        <span class="input-group-text"><i class="bi bi-search"></i></span>
+                        <input type="text" id="deviceSearch" class="form-control" 
+                               placeholder="输入设备名称、编号或型号搜索...">
+                        <button class="btn btn-danger" type="button" id="searchBtn">
+                            搜索
+                        </button>
                     </div>
                 </div>
+                <div id="searchResults" style="display: none;">
+                    <div class="list-group" id="searchResultsList">
+                    </div>
+                </div>
+                <div id="searchNoResults" style="display: none;">
+                    <p class="text-muted text-center py-3">未找到匹配的设备</p>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-lg-6">
+        <div class="card mb-4">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="bi bi-clock-history"></i> 最近扫码设备</h5>
+                <button class="btn btn-sm btn-outline-secondary" id="refreshRecent">
+                    <i class="bi bi-arrow-repeat"></i> 刷新
+                </button>
+            </div>
+            <div class="card-body" id="recentDevicesList">
+                <p class="text-muted text-center py-3">加载中...</p>
             </div>
         </div>
         
@@ -54,15 +161,330 @@
             </div>
             <div class="card-body">
                 <ol class="mb-0">
-                    <li class="mb-2">找到需要巡查的消防设备</li>
-                    <li class="mb-2">扫描设备上的二维码标签</li>
-                    <li class="mb-2">按照检查项逐项进行检查</li>
-                    <li class="mb-2">对异常情况进行拍照记录</li>
-                    <li class="mb-2">如发现隐患，可直接上报</li>
-                    <li>提交巡查记录完成巡查</li>
+                    <li class="mb-2">
+                        <strong>摄像头扫码：</strong>开启摄像头，将设备二维码放入扫描框
+                    </li>
+                    <li class="mb-2">
+                        <strong>设备搜索：</strong>输入设备名称、编号或型号快速查找设备
+                    </li>
+                    <li class="mb-2">
+                        <strong>最近设备：</strong>点击最近巡查的设备快速开始巡查
+                    </li>
+                    <li class="mb-2">
+                        <strong>逐项检查：</strong>按照检查项要求进行检查，异常情况可拍照记录
+                    </li>
+                    <li>
+                        <strong>提交巡查：</strong>确认所有检查项完成后提交，发现异常可直接上报隐患
+                    </li>
                 </ol>
             </div>
         </div>
     </div>
 </div>
+
+<div class="modal fade" id="confirmModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="confirmModalTitle">确认</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body" id="confirmModalBody">
+                确认要开始巡查吗？
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <a href="#" class="btn btn-danger" id="confirmModalBtn">确认</a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
+<script>
+let videoElement = null;
+let canvasElement = null;
+let canvasContext = null;
+let isScanning = false;
+let animationFrameId = null;
+let lastScanTime = 0;
+const SCAN_COOLDOWN = 2000;
+
+document.addEventListener('DOMContentLoaded', function() {
+    videoElement = document.getElementById('video-preview');
+    canvasElement = document.getElementById('qr-canvas');
+    canvasContext = canvasElement.getContext('2d', { willReadFrequently: true });
+    
+    loadRecentDevices();
+    
+    document.getElementById('cameraToggle').addEventListener('change', toggleCamera);
+    document.getElementById('deviceSearch').addEventListener('input', debounce(handleSearch, 300));
+    document.getElementById('searchBtn').addEventListener('click', performSearch);
+    document.getElementById('refreshRecent').addEventListener('click', loadRecentDevices);
+    
+    document.getElementById('deviceSearch').addEventListener('keypress', function(e) {
+        if (e.key === 'Enter') {
+            performSearch();
+        }
+    });
+});
+
+function debounce(func, wait) {
+    let timeout;
+    return function executedFunction(...args) {
+        const later = () => {
+            clearTimeout(timeout);
+            func(...args);
+        };
+        clearTimeout(timeout);
+        timeout = setTimeout(later, wait);
+    };
+}
+
+async function toggleCamera(e) {
+    const isEnabled = e.target.checked;
+    const videoContainer = document.getElementById('video-container');
+    const placeholder = document.getElementById('camera-placeholder');
+    const scanResult = document.getElementById('scan-result');
+    const cameraError = document.getElementById('camera-error');
+    
+    scanResult.style.display = 'none';
+    cameraError.style.display = 'none';
+    
+    if (isEnabled) {
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({
+                video: { facingMode: 'environment' }
+            });
+            
+            videoElement.srcObject = stream;
+            videoContainer.style.display = 'block';
+            placeholder.style.display = 'none';
+            
+            isScanning = true;
+            startScanning();
+            
+        } catch (err) {
+            console.error('Camera error:', err);
+            e.target.checked = false;
+            videoContainer.style.display = 'none';
+            placeholder.style.display = 'block';
+            
+            cameraError.style.display = 'block';
+            document.getElementById('camera-error-text').textContent = 
+                '无法访问摄像头：' + (err.message || '请确保已授予摄像头权限');
+        }
+    } else {
+        stopScanning();
+        if (videoElement.srcObject) {
+            videoElement.srcObject.getTracks().forEach(track => track.stop());
+        }
+        videoContainer.style.display = 'none';
+        placeholder.style.display = 'block';
+    }
+}
+
+function startScanning() {
+    if (!isScanning) return;
+    
+    if (videoElement.readyState === videoElement.HAVE_ENOUGH_DATA) {
+        canvasElement.width = videoElement.videoWidth;
+        canvasElement.height = videoElement.videoHeight;
+        
+        canvasContext.drawImage(
+            videoElement, 0, 0, canvasElement.width, canvasElement.height
+        );
+        
+        const imageData = canvasContext.getImageData(
+            0, 0, canvasElement.width, canvasElement.height
+        );
+        
+        const code = jsQR(imageData.data, imageData.width, imageData.height, {
+            inversionAttempts: 'dontInvert'
+        });
+        
+        if (code && code.data) {
+            const now = Date.now();
+            if (now - lastScanTime > SCAN_COOLDOWN) {
+                lastScanTime = now;
+                handleQRCode(code.data);
+            }
+        }
+    }
+    
+    animationFrameId = requestAnimationFrame(startScanning);
+}
+
+function stopScanning() {
+    isScanning = false;
+    if (animationFrameId) {
+        cancelAnimationFrame(animationFrameId);
+        animationFrameId = null;
+    }
+}
+
+function handleQRCode(qrData) {
+    document.getElementById('scan-result-text').textContent = '识别成功: ' + qrData;
+    document.getElementById('scan-result').style.display = 'block';
+    
+    processQRCode(qrData).then(deviceId => {
+        if (deviceId) {
+            const url = '{{ url_for("inspection.start", device_id=0) }}'.replace('/0', '/' + deviceId);
+            document.getElementById('start-inspection-btn').href = url;
+        }
+    });
+}
+
+async function processQRCode(qrData) {
+    const formData = new FormData();
+    formData.append('qr_data', qrData);
+    formData.append('csrf_token', '{{ csrf_token() }}');
+    
+    try {
+        const response = await fetch('{{ url_for("inspection.scan_process") }}', {
+            method: 'POST',
+            body: formData,
+            redirect: 'manual'
+        });
+        
+        if (response.type === 'opaqueredirect' || response.status === 0) {
+            return null;
+        }
+        
+        return null;
+    } catch (err) {
+        console.error('QR process error:', err);
+        return null;
+    }
+}
+
+let searchTimeout = null;
+
+function handleSearch() {
+    const query = document.getElementById('deviceSearch').value.trim();
+    if (query.length >= 1) {
+        performSearch();
+    } else {
+        hideSearchResults();
+    }
+}
+
+async function performSearch() {
+    const query = document.getElementById('deviceSearch').value.trim();
+    
+    if (!query) {
+        hideSearchResults();
+        return;
+    }
+    
+    try {
+        const response = await fetch(
+            '{{ url_for("inspection.api_search_devices") }}?q=' + encodeURIComponent(query) + '&limit=10'
+        );
+        const data = await response.json();
+        
+        if (data.success && data.devices.length > 0) {
+            showSearchResults(data.devices);
+        } else {
+            showNoResults();
+        }
+    } catch (err) {
+        console.error('Search error:', err);
+        showNoResults();
+    }
+}
+
+function showSearchResults(devices) {
+    const resultsDiv = document.getElementById('searchResults');
+    const noResultsDiv = document.getElementById('searchNoResults');
+    const resultsList = document.getElementById('searchResultsList');
+    
+    resultsList.innerHTML = '';
+    
+    devices.forEach(device => {
+        const item = document.createElement('div');
+        item.className = 'list-group-item list-group-item-action search-result-item';
+        item.innerHTML = `
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <h6 class="mb-1">${device.name}</h6>
+                    <small class="text-muted">
+                        <code>${device.code}</code> | ${device.type || '未分类'} | ${device.location || '未指定位置'}
+                    </small>
+                </div>
+                <div class="text-end">
+                    ${device.is_overdue ? '<span class="badge bg-danger">逾期</span>' : ''}
+                    <a href="{{ url_for('inspection.start', device_id=0) }}'.replace('/0', '/${device.id}')" 
+                       class="btn btn-sm btn-outline-danger ms-2">
+                        巡查
+                    </a>
+                </div>
+            </div>
+        `;
+        resultsList.appendChild(item);
+    });
+    
+    resultsDiv.style.display = 'block';
+    noResultsDiv.style.display = 'none';
+}
+
+function showNoResults() {
+    document.getElementById('searchResults').style.display = 'none';
+    document.getElementById('searchNoResults').style.display = 'block';
+}
+
+function hideSearchResults() {
+    document.getElementById('searchResults').style.display = 'none';
+    document.getElementById('searchNoResults').style.display = 'none';
+}
+
+async function loadRecentDevices() {
+    const container = document.getElementById('recentDevicesList');
+    
+    try {
+        const response = await fetch('{{ url_for("inspection.api_recent_scans") }}');
+        const data = await response.json();
+        
+        if (data.success && data.recent_devices.length > 0) {
+            container.innerHTML = '';
+            data.recent_devices.forEach(device => {
+                const card = document.createElement('div');
+                card.className = 'card recent-device-card mb-2';
+                card.innerHTML = `
+                    <div class="card-body py-2">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <div>
+                                <h6 class="mb-0">${device.name}</h6>
+                                <small class="text-muted">
+                                    <code>${device.code}</code> | 上次: ${device.last_scan_time}
+                                </small>
+                            </div>
+                            <a href="{{ url_for('inspection.start', device_id=0) }}'.replace('/0', '/${device.device_id}')" 
+                               class="btn btn-sm btn-danger">
+                                <i class="bi bi-play"></i> 巡查
+                            </a>
+                        </div>
+                    </div>
+                `;
+                container.appendChild(card);
+            });
+        } else {
+            container.innerHTML = '<p class="text-muted text-center py-3">暂无最近巡查的设备</p>';
+        }
+    } catch (err) {
+        console.error('Load recent devices error:', err);
+        container.innerHTML = '<p class="text-danger text-center py-3">加载失败，请刷新重试</p>';
+    }
+}
+
+function showConfirmModal(title, message, confirmUrl) {
+    document.getElementById('confirmModalTitle').textContent = title;
+    document.getElementById('confirmModalBody').textContent = message;
+    document.getElementById('confirmModalBtn').href = confirmUrl;
+    
+    new bootstrap.Modal(document.getElementById('confirmModal')).show();
+}
+</script>
 {% endblock %}

@@ -339,3 +339,268 @@ def history_detail(id):
     details = InspectionDetail.query.filter_by(inspection_record_id=id).all()
     
     return render_template('inspection/history_detail.html', record=record, details=details)
+
+@inspection.route('/api/devices/search')
+@login_required
+def api_search_devices():
+    query = request.args.get('q', '').strip()
+    limit = request.args.get('limit', 10, type=int)
+    
+    if not query or len(query) < 1:
+        return jsonify({
+            'success': True,
+            'devices': []
+        })
+    
+    devices = Device.query.filter(
+        db.or_(
+            Device.name.contains(query),
+            Device.code.contains(query),
+            Device.model.contains(query)
+        )
+    ).order_by(Device.name).limit(limit).all()
+    
+    result = []
+    for device in devices:
+        result.append({
+            'id': device.id,
+            'name': device.name,
+            'code': device.code,
+            'type': device.device_type.name if device.device_type else '',
+            'location': device.location.name if device.location else '',
+            'status': device.status,
+            'next_inspection_date': device.next_inspection_date.strftime('%Y-%m-%d') if device.next_inspection_date else None,
+            'is_overdue': device.is_overdue()
+        })
+    
+    return jsonify({
+        'success': True,
+        'devices': result
+    })
+
+@inspection.route('/api/devices/<int:device_id>/info')
+@login_required
+def api_device_info(device_id):
+    device = Device.query.get_or_404(device_id)
+    
+    items = InspectionItem.query.filter_by(
+        device_type_id=device.device_type_id,
+        is_active=True
+    ).order_by(InspectionItem.order, InspectionItem.name).all()
+    
+    recent_inspections = InspectionRecord.query.filter_by(
+        device_id=device_id
+    ).order_by(InspectionRecord.inspection_time.desc()).limit(3).all()
+    
+    items_data = []
+    for item in items:
+        options = []
+        if item.check_options:
+            options = [opt.strip() for opt in item.check_options.strip().split('\n') if opt.strip()]
+        
+        items_data.append({
+            'id': item.id,
+            'name': item.name,
+            'check_type': item.check_type,
+            'options': options,
+            'required': item.required,
+            'order': item.order,
+            'description': item.description
+        })
+    
+    recent_data = []
+    for rec in recent_inspections:
+        recent_data.append({
+            'id': rec.id,
+            'time': rec.inspection_time.strftime('%Y-%m-%d %H:%M'),
+            'status': rec.status,
+            'inspector': rec.inspector.name
+        })
+    
+    return jsonify({
+        'success': True,
+        'device': {
+            'id': device.id,
+            'name': device.name,
+            'code': device.code,
+            'type': device.device_type.name if device.device_type else '',
+            'location': device.location.name if device.location else '',
+            'model': device.model,
+            'status': device.status,
+            'last_inspection_date': device.last_inspection_date.strftime('%Y-%m-%d %H:%M') if device.last_inspection_date else None,
+            'next_inspection_date': device.next_inspection_date.strftime('%Y-%m-%d') if device.next_inspection_date else None,
+            'is_overdue': device.is_overdue()
+        },
+        'items': items_data,
+        'recent_inspections': recent_data
+    })
+
+@inspection.route('/api/validate', methods=['POST'])
+@login_required
+def api_validate_inspection():
+    data = request.get_json()
+    device_id = data.get('device_id')
+    item_values = data.get('items', {})
+    
+    device = Device.query.get_or_404(device_id)
+    
+    items = InspectionItem.query.filter_by(
+        device_type_id=device.device_type_id,
+        is_active=True
+    ).all()
+    
+    errors = []
+    missing_required = []
+    
+    for item in items:
+        if item.required:
+            if item.check_type == 'boolean':
+                pass_value = item_values.get(f'pass_{item.id}')
+                if pass_value is None:
+                    missing_required.append(item.name)
+            elif item.check_type == 'select':
+                    select_value = item_values.get(f'item_{item.id}')
+                    if not select_value:
+                        missing_required.append(item.name)
+            elif item.check_type == 'text':
+                    text_value = item_values.get(f'item_{item.id}')
+                    if not text_value:
+                        missing_required.append(item.name)
+    
+    has_abnormal = False
+    abnormal_items = []
+    for item in items:
+        if item.check_type == 'boolean':
+            pass_value = item_values.get(f'pass_{item.id}', '1')
+            if pass_value == '0':
+                has_abnormal = True
+                abnormal_items.append({
+                    'id': item.id,
+                    'name': item.name
+                })
+    
+    if missing_required:
+        return jsonify({
+            'success': False,
+            'error_type': 'missing_required',
+            'message': f'以下必填项未完成：{", ".join(missing_required)}',
+            'missing_items': missing_required
+        })
+    
+    return jsonify({
+        'success': True,
+        'has_abnormal': has_abnormal,
+        'abnormal_items': abnormal_items,
+        'message': '验证通过'
+    })
+
+@inspection.route('/api/quick-submit/<int:device_id>', methods=['POST'])
+@login_required
+def api_quick_submit(device_id):
+    device = Device.query.get_or_404(device_id)
+    
+    items = InspectionItem.query.filter_by(
+        device_type_id=device.device_type_id,
+        is_active=True
+    ).order_by(InspectionItem.order, InspectionItem.name).all()
+    
+    try:
+        record = InspectionRecord(
+            device_id=device_id,
+            inspector_id=current_user.id,
+            inspection_time=datetime.utcnow(),
+            status='normal',
+            notes=request.form.get('notes', '')
+        )
+        db.session.add(record)
+        
+        has_abnormal = False
+        
+        for item in items:
+            result = request.form.get(f'item_{item.id}', '')
+            is_pass = request.form.get(f'pass_{item.id}', '1') == '1'
+            notes = request.form.get(f'notes_{item.id}', '')
+            
+            photo_url = None
+            photo_file = request.files.get(f'photo_{item.id}')
+            if photo_file and photo_file.filename and allowed_file(photo_file.filename):
+                filename = secure_filename(
+                    f'{datetime.utcnow().strftime("%Y%m%d%H%M%S")}_{photo_file.filename}'
+                )
+                upload_path = os.path.join(current_app.config['UPLOAD_FOLDER'], 'inspection')
+                os.makedirs(upload_path, exist_ok=True)
+                photo_file.save(os.path.join(upload_path, filename))
+                photo_url = f'/uploads/inspection/{filename}'
+            
+            detail = InspectionDetail(
+                inspection_record_id=record.id,
+                inspection_item_id=item.id,
+                result=result,
+                is_pass=is_pass,
+                notes=notes,
+                photo_url=photo_url
+            )
+            db.session.add(detail)
+            
+            if not is_pass:
+                has_abnormal = True
+        
+        if has_abnormal:
+            record.status = 'abnormal'
+        
+        device.last_inspection_date = datetime.utcnow()
+        device.next_inspection_date = datetime.utcnow() + timedelta(days=device.inspection_cycle_days)
+        
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'record_id': record.id,
+            'has_abnormal': has_abnormal,
+            'message': '巡查提交成功'
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({
+            'success': False,
+            'message': f'提交失败：{str(e)}'
+        }), 500
+
+@inspection.route('/api/recent-scans')
+@login_required
+def api_recent_scans():
+    recent_records = InspectionRecord.query.filter_by(
+        inspector_id=current_user.id
+    ).order_by(InspectionRecord.inspection_time.desc()).limit(10).all()
+    
+    device_ids = set()
+    for rec in recent_records:
+        device_ids.add(rec.device_id)
+    
+    devices = Device.query.filter(Device.id.in_(device_ids)).all()
+    device_map = {d.id: d for d in devices}
+    
+    result = []
+    seen_devices = set()
+    
+    for rec in recent_records:
+        if rec.device_id not in seen_devices:
+            device = device_map.get(rec.device_id)
+            if device:
+                result.append({
+                    'device_id': device.id,
+                    'name': device.name,
+                    'code': device.code,
+                    'last_scan_time': rec.inspection_time.strftime('%Y-%m-%d %H:%M'),
+                    'status': rec.status
+                })
+                seen_devices.add(rec.device_id)
+            
+            if len(result) >= 5:
+                break
+    
+    return jsonify({
+        'success': True,
+        'recent_devices': result
+    })
