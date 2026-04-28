@@ -1,0 +1,141 @@
+{% extends "base.html" %}
+
+{% block title %}检查项配置 - 消防安全巡查系统{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h3><i class="bi bi-list-check"></i> 检查项配置</h3>
+    <div class="btn-group">
+        <a href="{{ url_for('devices.type_list') }}" class="btn btn-outline-secondary">
+            <i class="bi bi-tags"></i> 设备类型
+        </a>
+        <a href="{{ url_for('inspection.item_create') }}" class="btn btn-danger">
+            <i class="bi bi-plus-circle"></i> 添加检查项
+        </a>
+    </div>
+</div>
+
+<div class="card mb-4">
+    <div class="card-body">
+        <form method="GET" class="row g-3">
+            <div class="col-md-4">
+                <label class="form-label small">设备类型</label>
+                <select name="device_type_id" class="form-select form-select-sm">
+                    <option value="">全部类型</option>
+                    {% for dt in device_types %}
+                    <option value="{{ dt.id }}" {% if current_device_type_id == dt.id %}selected{% endif %}>
+                        {{ dt.name }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-3 d-flex align-items-end">
+                <button type="submit" class="btn btn-sm btn-primary me-2">
+                    <i class="bi bi-search"></i> 筛选
+                </button>
+                <a href="{{ url_for('inspection.item_list') }}" class="btn btn-sm btn-outline-secondary">
+                    <i class="bi bi-x-circle"></i> 重置
+                </a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-body">
+        {% if items %}
+        <div class="table-responsive">
+            <table class="table table-hover">
+                <thead class="table-light">
+                    <tr>
+                        <th>排序</th>
+                        <th>检查项名称</th>
+                        <th>设备类型</th>
+                        <th>检查类型</th>
+                        <th>必填</th>
+                        <th>状态</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in items %}
+                    <tr>
+                        <td>{{ item.order }}</td>
+                        <td>{{ item.name }}</td>
+                        <td>{{ item.device_type.name }}</td>
+                        <td>
+                            {% if item.check_type == 'boolean' %}是/否
+                            {% elif item.check_type == 'text' %}文本
+                            {% elif item.check_type == 'select' %}选择
+                            {% else %}{{ item.check_type }}
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if item.required %}
+                            <span class="text-danger">是</span>
+                            {% else %}
+                            <span class="text-muted">否</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if item.is_active %}
+                            <span class="status-badge status-normal">启用</span>
+                            {% else %}
+                            <span class="status-badge status-pending">禁用</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <div class="btn-group btn-group-sm">
+                                <a href="{{ url_for('inspection.item_edit', id=item.id) }}" class="btn btn-outline-primary">
+                                    <i class="bi bi-pencil"></i> 编辑
+                                </a>
+                                {% if item.details.count() == 0 %}
+                                <button type="button" class="btn btn-outline-danger" 
+                                        onclick="confirmDelete({{ item.id }}, '{{ item.name }}')">
+                                    <i class="bi bi-trash"></i> 删除
+                                </button>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <p class="text-muted text-center py-4">暂无检查项数据</p>
+        {% endif %}
+    </div>
+</div>
+
+<div class="modal fade" id="deleteModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">确认删除</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                确定要删除检查项 <strong id="deleteName"></strong> 吗？
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <form id="deleteForm" method="POST" style="display: inline;">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn btn-danger">确认删除</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function confirmDelete(id, name) {
+    document.getElementById('deleteName').textContent = name;
+    document.getElementById('deleteForm').action = '/inspection/items/' + id + '/delete';
+    new bootstrap.Modal(document.getElementById('deleteModal')).show();
+}
+</script>
+{% endblock %}

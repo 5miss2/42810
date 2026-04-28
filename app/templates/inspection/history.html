@@ -1,0 +1,149 @@
+{% extends "base.html" %}
+
+{% block title %}巡查历史 - 消防安全巡查系统{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h3><i class="bi bi-clock-history"></i> 巡查历史</h3>
+    <div class="btn-group">
+        <a href="{{ url_for('inspection.scan') }}" class="btn btn-danger">
+            <i class="bi bi-qr-code-scan"></i> 开始巡查
+        </a>
+    </div>
+</div>
+
+<div class="card mb-4">
+    <div class="card-body">
+        <form method="GET" class="row g-3">
+            <div class="col-md-2">
+                <label class="form-label small">设备</label>
+                <select name="device_id" class="form-select form-select-sm">
+                    <option value="">全部设备</option>
+                    {% for device in devices %}
+                    <option value="{{ device.id }}" {% if current_filters.device_id == device.id %}selected{% endif %}>
+                        {{ device.name }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small">状态</label>
+                <select name="status" class="form-select form-select-sm">
+                    <option value="">全部状态</option>
+                    <option value="normal" {% if current_filters.status == 'normal' %}selected{% endif %}>正常</option>
+                    <option value="abnormal" {% if current_filters.status == 'abnormal' %}selected{% endif %}>异常</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small">开始日期</label>
+                <input type="date" name="start_date" class="form-control form-control-sm" 
+                       value="{{ current_filters.start_date or '' }}">
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small">结束日期</label>
+                <input type="date" name="end_date" class="form-control form-control-sm"
+                       value="{{ current_filters.end_date or '' }}">
+            </div>
+            <div class="col-md-4 d-flex align-items-end">
+                <button type="submit" class="btn btn-sm btn-primary me-2">
+                    <i class="bi bi-search"></i> 搜索
+                </button>
+                <a href="{{ url_for('inspection.history') }}" class="btn btn-sm btn-outline-secondary">
+                    <i class="bi bi-x-circle"></i> 重置
+                </a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-body">
+        {% if records %}
+        <div class="table-responsive">
+            <table class="table table-hover">
+                <thead class="table-light">
+                    <tr>
+                        <th>设备</th>
+                        <th>巡查人</th>
+                        <th>巡查时间</th>
+                        <th>状态</th>
+                        <th>备注</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for record in records %}
+                    <tr>
+                        <td>
+                            <a href="{{ url_for('devices.detail', id=record.device.id) }}">
+                                {{ record.device.name }}
+                            </a>
+                        </td>
+                        <td>{{ record.inspector.name }}</td>
+                        <td>{{ record.inspection_time.strftime('%Y-%m-%d %H:%M') }}</td>
+                        <td>
+                            <span class="status-badge status-{{ record.status }}">
+                                {% if record.status == 'normal' %}正常{% else %}异常{% endif %}
+                            </span>
+                        </td>
+                        <td>{{ record.notes or '-' }}</td>
+                        <td>
+                            <div class="btn-group btn-group-sm">
+                                <a href="{{ url_for('inspection.history_detail', id=record.id) }}" class="btn btn-outline-primary">
+                                    <i class="bi bi-eye"></i> 详情
+                                </a>
+                                {% if record.status == 'abnormal' %}
+                                <a href="{{ url_for('inspection.report_danger', record_id=record.id) }}" class="btn btn-outline-warning">
+                                    <i class="bi bi-exclamation-triangle"></i> 上报隐患
+                                </a>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        
+        {% if pagination.pages > 1 %}
+        <nav class="mt-3">
+            <ul class="pagination justify-content-center">
+                {% if pagination.has_prev %}
+                <li class="page-item">
+                    <a class="page-link" href="{{ url_for('inspection.history', page=pagination.prev_num, **current_filters) }}">上一页</a>
+                </li>
+                {% else %}
+                <li class="page-item disabled"><span class="page-link">上一页</span></li>
+                {% endif %}
+                
+                {% for page_num in pagination.iter_pages(left_edge=1, right_edge=1, left_current=2, right_current=3) %}
+                    {% if page_num %}
+                        {% if page_num == pagination.page %}
+                        <li class="page-item active"><span class="page-link">{{ page_num }}</span></li>
+                        {% else %}
+                        <li class="page-item">
+                            <a class="page-link" href="{{ url_for('inspection.history', page=page_num, **current_filters) }}">{{ page_num }}</a>
+                        </li>
+                        {% endif %}
+                    {% else %}
+                    <li class="page-item disabled"><span class="page-link">...</span></li>
+                    {% endif %}
+                {% endfor %}
+                
+                {% if pagination.has_next %}
+                <li class="page-item">
+                    <a class="page-link" href="{{ url_for('inspection.history', page=pagination.next_num, **current_filters) }}">下一页</a>
+                </li>
+                {% else %}
+                <li class="page-item disabled"><span class="page-link">下一页</span></li>
+                {% endif %}
+            </ul>
+        </nav>
+        {% endif %}
+        
+        {% else %}
+        <p class="text-muted text-center py-4">暂无巡查记录</p>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

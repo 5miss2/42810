@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+
+{% block title %}设备类型管理 - 消防安全巡查系统{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h3><i class="bi bi-tags"></i> 设备类型管理</h3>
+    <div class="btn-group">
+        <a href="{{ url_for('devices.index') }}" class="btn btn-outline-secondary">
+            <i class="bi bi-arrow-left"></i> 返回设备列表
+        </a>
+        <a href="{{ url_for('devices.type_create') }}" class="btn btn-danger">
+            <i class="bi bi-plus-circle"></i> 添加类型
+        </a>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-body">
+        {% if device_types %}
+        <div class="table-responsive">
+            <table class="table table-hover">
+                <thead class="table-light">
+                    <tr>
+                        <th>ID</th>
+                        <th>类型名称</th>
+                        <th>设备数量</th>
+                        <th>描述</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for dt in device_types %}
+                    <tr>
+                        <td>{{ dt.id }}</td>
+                        <td>{{ dt.name }}</td>
+                        <td>
+                            <span class="badge bg-secondary">{{ dt.devices.count() }}</span>
+                        </td>
+                        <td>{{ dt.description or '-' }}</td>
+                        <td>
+                            <div class="btn-group btn-group-sm">
+                                <a href="{{ url_for('devices.type_edit', id=dt.id) }}" class="btn btn-outline-primary">
+                                    <i class="bi bi-pencil"></i> 编辑
+                                </a>
+                                {% if dt.devices.count() == 0 %}
+                                <button type="button" class="btn btn-outline-danger" 
+                                        onclick="confirmDelete({{ dt.id }}, '{{ dt.name }}')">
+                                    <i class="bi bi-trash"></i> 删除
+                                </button>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <p class="text-muted text-center py-4">暂无设备类型数据</p>
+        {% endif %}
+    </div>
+</div>
+
+<div class="modal fade" id="deleteModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">确认删除</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                确定要删除设备类型 <strong id="deleteName"></strong> 吗？
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <form id="deleteForm" method="POST" style="display: inline;">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn btn-danger">确认删除</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function confirmDelete(id, name) {
+    document.getElementById('deleteName').textContent = name;
+    document.getElementById('deleteForm').action = '/devices/types/' + id + '/delete';
+    new bootstrap.Modal(document.getElementById('deleteModal')).show();
+}
+</script>
+{% endblock %}

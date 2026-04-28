@@ -1,0 +1,194 @@
+{% extends "base.html" %}
+
+{% block title %}设备台账 - 消防安全巡查系统{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h3><i class="bi bi-boxes"></i> 设备台账</h3>
+    {% if current_user.has_role('administrator') or current_user.has_role('manager') %}
+    <div class="btn-group">
+        <a href="{{ url_for('devices.location_list') }}" class="btn btn-outline-secondary">
+            <i class="bi bi-geo-alt"></i> 位置管理
+        </a>
+        <a href="{{ url_for('devices.type_list') }}" class="btn btn-outline-secondary">
+            <i class="bi bi-tags"></i> 设备类型
+        </a>
+        <a href="{{ url_for('devices.create') }}" class="btn btn-danger">
+            <i class="bi bi-plus-circle"></i> 添加设备
+        </a>
+    </div>
+    {% endif %}
+</div>
+
+<div class="card mb-4">
+    <div class="card-body">
+        <form method="GET" class="row g-3">
+            <div class="col-md-3">
+                <label class="form-label small">搜索</label>
+                <input type="text" name="search" class="form-control form-control-sm" 
+                       placeholder="设备名称/编号/型号" value="{{ current_filters.search or '' }}">
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small">设备类型</label>
+                <select name="device_type_id" class="form-select form-select-sm">
+                    <option value="">全部类型</option>
+                    {% for dt in device_types %}
+                    <option value="{{ dt.id }}" {% if current_filters.device_type_id == dt.id %}selected{% endif %}>
+                        {{ dt.name }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small">存放位置</label>
+                <select name="location_id" class="form-select form-select-sm">
+                    <option value="">全部位置</option>
+                    {% for loc in locations %}
+                    <option value="{{ loc.id }}" {% if current_filters.location_id == loc.id %}selected{% endif %}>
+                        {{ loc.name }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small">状态</label>
+                <select name="status" class="form-select form-select-sm">
+                    <option value="">全部状态</option>
+                    <option value="normal" {% if current_filters.status == 'normal' %}selected{% endif %}>正常</option>
+                    <option value="maintenance" {% if current_filters.status == 'maintenance' %}selected{% endif %}>维护中</option>
+                    <option value="fault" {% if current_filters.status == 'fault' %}selected{% endif %}>故障</option>
+                </select>
+            </div>
+            <div class="col-md-3 d-flex align-items-end">
+                <button type="submit" class="btn btn-sm btn-primary me-2">
+                    <i class="bi bi-search"></i> 搜索
+                </button>
+                <a href="{{ url_for('devices.index') }}" class="btn btn-sm btn-outline-secondary">
+                    <i class="bi bi-x-circle"></i> 重置
+                </a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-body">
+        {% if devices %}
+        <div class="table-responsive">
+            <table class="table table-hover">
+                <thead class="table-light">
+                    <tr>
+                        <th>设备编号</th>
+                        <th>设备名称</th>
+                        <th>类型</th>
+                        <th>位置</th>
+                        <th>型号</th>
+                        <th>上次巡查</th>
+                        <th>下次巡查</th>
+                        <th>状态</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for device in devices %}
+                    <tr {% if device.is_overdue() %}class="table-warning"{% endif %}>
+                        <td>
+                            <code>{{ device.code }}</code>
+                        </td>
+                        <td>
+                            <a href="{{ url_for('devices.detail', id=device.id) }}">
+                                {{ device.name }}
+                            </a>
+                        </td>
+                        <td>{{ device.device_type.name }}</td>
+                        <td>{{ device.location.name if device.location else '-' }}</td>
+                        <td>{{ device.model or '-' }}</td>
+                        <td>
+                            {{ device.last_inspection_date.strftime('%Y-%m-%d') if device.last_inspection_date else '-' }}
+                        </td>
+                        <td>
+                            {% if device.next_inspection_date %}
+                                {% if device.is_overdue() %}
+                                <span class="text-danger fw-bold">{{ device.next_inspection_date.strftime('%Y-%m-%d') }} (逾期)</span>
+                                {% else %}
+                                {{ device.next_inspection_date.strftime('%Y-%m-%d') }}
+                                {% endif %}
+                            {% else %}
+                            -
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if device.status == 'normal' %}
+                            <span class="status-badge status-normal">正常</span>
+                            {% elif device.status == 'maintenance' %}
+                            <span class="status-badge status-pending">维护中</span>
+                            {% else %}
+                            <span class="status-badge status-abnormal">故障</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <div class="btn-group btn-group-sm">
+                                <a href="{{ url_for('inspection.start', device_id=device.id) }}" class="btn btn-outline-success" title="开始巡查">
+                                    <i class="bi bi-check2-square"></i>
+                                </a>
+                                <a href="{{ url_for('devices.qrcode_view', id=device.id) }}" class="btn btn-outline-info" title="查看二维码" target="_blank">
+                                    <i class="bi bi-qr-code"></i>
+                                </a>
+                                <a href="{{ url_for('devices.detail', id=device.id) }}" class="btn btn-outline-primary" title="查看详情">
+                                    <i class="bi bi-eye"></i>
+                                </a>
+                                {% if current_user.has_role('administrator') or current_user.has_role('manager') %}
+                                <a href="{{ url_for('devices.edit', id=device.id) }}" class="btn btn-outline-secondary" title="编辑">
+                                    <i class="bi bi-pencil"></i>
+                                </a>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        
+        {% if pagination.pages > 1 %}
+        <nav class="mt-3">
+            <ul class="pagination justify-content-center">
+                {% if pagination.has_prev %}
+                <li class="page-item">
+                    <a class="page-link" href="{{ url_for('devices.index', page=pagination.prev_num, **current_filters) }}">上一页</a>
+                </li>
+                {% else %}
+                <li class="page-item disabled"><span class="page-link">上一页</span></li>
+                {% endif %}
+                
+                {% for page_num in pagination.iter_pages(left_edge=1, right_edge=1, left_current=2, right_current=3) %}
+                    {% if page_num %}
+                        {% if page_num == pagination.page %}
+                        <li class="page-item active"><span class="page-link">{{ page_num }}</span></li>
+                        {% else %}
+                        <li class="page-item">
+                            <a class="page-link" href="{{ url_for('devices.index', page=page_num, **current_filters) }}">{{ page_num }}</a>
+                        </li>
+                        {% endif %}
+                    {% else %}
+                    <li class="page-item disabled"><span class="page-link">...</span></li>
+                    {% endif %}
+                {% endfor %}
+                
+                {% if pagination.has_next %}
+                <li class="page-item">
+                    <a class="page-link" href="{{ url_for('devices.index', page=pagination.next_num, **current_filters) }}">下一页</a>
+                </li>
+                {% else %}
+                <li class="page-item disabled"><span class="page-link">下一页</span></li>
+                {% endif %}
+            </ul>
+        </nav>
+        {% endif %}
+        
+        {% else %}
+        <p class="text-muted text-center py-4">暂无设备数据</p>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

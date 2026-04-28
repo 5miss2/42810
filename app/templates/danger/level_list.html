@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+
+{% block title %}隐患等级管理 - 消防安全巡查系统{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h3><i class="bi bi-exclamation-octagon"></i> 隐患等级管理</h3>
+    <a href="{{ url_for('danger.index') }}" class="btn btn-outline-secondary">
+        <i class="bi bi-arrow-left"></i> 返回隐患列表
+    </a>
+</div>
+
+<div class="row">
+    {% for level in levels %}
+    <div class="col-md-4 mb-4">
+        <div class="card border-{{ level.color }}">
+            <div class="card-header bg-{{ level.color }} text-white">
+                <h5 class="mb-0">{{ level.name }}</h5>
+            </div>
+            <div class="card-body">
+                <p class="card-text">{{ level.description }}</p>
+                <ul class="list-group list-group-flush">
+                    <li class="list-group-item">
+                        <strong>整改期限：</strong>{{ level.rectification_days }} 天
+                    </li>
+                    <li class="list-group-item">
+                        <strong>标识颜色：</strong>
+                        <span class="status-badge level-{{ level.color }}">{{ level.color }}</span>
+                    </li>
+                    <li class="list-group-item">
+                        <strong>隐患数量：</strong>
+                        <span class="badge bg-secondary">{{ level.hidden_dangers.count() }}</span>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+<div class="alert alert-info">
+    <i class="bi bi-info-circle"></i> 隐患等级用于区分隐患的严重程度，并自动设置相应的整改期限。系统预设了三个等级，如需修改请联系开发人员。
+</div>
+{% endblock %}

@@ -1,0 +1,205 @@
+{% extends "base.html" %}
+
+{% block title %}报告详情 - 消防安全巡查系统{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h3><i class="bi bi-file-earmark-text"></i> 报告详情</h3>
+    <div class="btn-group">
+        <a href="{{ url_for('reports.index') }}" class="btn btn-outline-secondary">
+            <i class="bi bi-arrow-left"></i> 返回列表
+        </a>
+        <a href="{{ url_for('reports.export', id=report.id) }}" class="btn btn-success">
+            <i class="bi bi-download"></i> 导出CSV
+        </a>
+    </div>
+</div>
+
+<div class="card mb-4">
+    <div class="card-header bg-danger text-white">
+        <h4 class="mb-0 text-center">{{ report.title }}</h4>
+    </div>
+    <div class="card-body">
+        <div class="row text-center mb-4">
+            <div class="col-md-3">
+                <p class="text-muted mb-1">报告类型</p>
+                <h5>
+                    {% if report.report_type == 'daily' %}日报
+                    {% elif report.report_type == 'weekly' %}周报
+                    {% elif report.report_type == 'monthly' %}月报
+                    {% else %}自定义报告
+                    {% endif %}
+                </h5>
+            </div>
+            <div class="col-md-3">
+                <p class="text-muted mb-1">统计周期</p>
+                <h5>
+                    {% if report.start_date and report.end_date %}
+                    {{ report.start_date.strftime('%Y-%m-%d') }}<br>
+                    至 {{ report.end_date.strftime('%Y-%m-%d') }}
+                    {% else %}
+                    -
+                    {% endif %}
+                </h5>
+            </div>
+            <div class="col-md-3">
+                <p class="text-muted mb-1">生成人</p>
+                <h5>
+                    {% if report.generated_by %}
+                    {{ User.query.get(report.generated_by).name if User.query.get(report.generated_by) else '-' }}
+                    {% else %}
+                    -
+                    {% endif %}
+                </h5>
+            </div>
+            <div class="col-md-3">
+                <p class="text-muted mb-1">生成时间</p>
+                <h5>{{ report.generated_at.strftime('%Y-%m-%d %H:%M') }}</h5>
+            </div>
+        </div>
+        
+        <hr>
+        
+        <h5 class="mb-3"><i class="bi bi-boxes text-danger"></i> 一、设备巡查统计</h5>
+        <div class="row mb-4">
+            <div class="col-xl-2 col-md-4 mb-2">
+                <div class="card text-center border-secondary">
+                    <div class="card-body py-3">
+                        <h4 class="mb-0">{{ report.total_devices }}</h4>
+                        <p class="text-muted small mb-0">总设备数</p>
+                    </div>
+                </div>
+            </div>
+            <div class="col-xl-2 col-md-4 mb-2">
+                <div class="card text-center border-info">
+                    <div class="card-body py-3">
+                        <h4 class="mb-0 text-info">{{ report.inspected_devices }}</h4>
+                        <p class="text-muted small mb-0">已巡查</p>
+                    </div>
+                </div>
+            </div>
+            <div class="col-xl-2 col-md-4 mb-2">
+                <div class="card text-center border-success">
+                    <div class="card-body py-3">
+                        <h4 class="mb-0 text-success">{{ report.normal_devices }}</h4>
+                        <p class="text-muted small mb-0">正常</p>
+                    </div>
+                </div>
+            </div>
+            <div class="col-xl-2 col-md-4 mb-2">
+                <div class="card text-center border-danger">
+                    <div class="card-body py-3">
+                        <h4 class="mb-0 text-danger">{{ report.abnormal_devices }}</h4>
+                        <p class="text-muted small mb-0">异常</p>
+                    </div>
+                </div>
+            </div>
+            <div class="col-xl-4 col-md-8 mb-2">
+                <div class="card h-100">
+                    <div class="card-body py-3">
+                        <h6 class="mb-2">巡查覆盖率</h6>
+                        <div class="progress" style="height: 30px;">
+                            {% set coverage = (report.inspected_devices / report.total_devices * 100) if report.total_devices > 0 else 0 %}
+                            <div class="progress-bar 
+                                {% if coverage >= 90 %}bg-success
+                                {% elif coverage >= 70 %}bg-info
+                                {% elif coverage >= 50 %}bg-warning
+                                {% else %}bg-danger{% endif %}" 
+                                role="progressbar" 
+                                style="width: {{ coverage|round(1) }}%">
+                                {{ coverage|round(1) }}%
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <hr>
+        
+        <h5 class="mb-3"><i class="bi bi-exclamation-triangle text-warning"></i> 二、隐患统计</h5>
+        <div class="row mb-4">
+            <div class="col-xl-2 col-md-4 mb-2">
+                <div class="card text-center border-secondary">
+                    <div class="card-body py-3">
+                        <h4 class="mb-0">{{ report.total_dangers }}</h4>
+                        <p class="text-muted small mb-0">隐患总数</p>
+                    </div>
+                </div>
+            </div>
+            <div class="col-xl-2 col-md-4 mb-2">
+                <div class="card text-center border-warning">
+                    <div class="card-body py-3">
+                        <h4 class="mb-0 text-warning">{{ report.pending_dangers }}</h4>
+                        <p class="text-muted small mb-0">待处理</p>
+                    </div>
+                </div>
+            </div>
+            <div class="col-xl-2 col-md-4 mb-2">
+                <div class="card text-center border-primary">
+                    <div class="card-body py-3">
+                        <h4 class="mb-0 text-primary">{{ report.rectifying_dangers }}</h4>
+                        <p class="text-muted small mb-0">整改中</p>
+                    </div>
+                </div>
+            </div>
+            <div class="col-xl-2 col-md-4 mb-2">
+                <div class="card text-center border-success">
+                    <div class="card-body py-3">
+                        <h4 class="mb-0 text-success">{{ report.closed_dangers }}</h4>
+                        <p class="text-muted small mb-0">已关闭</p>
+                    </div>
+                </div>
+            </div>
+            <div class="col-xl-2 col-md-4 mb-2">
+                <div class="card text-center border-danger">
+                    <div class="card-body py-3">
+                        <h4 class="mb-0 text-danger danger-overdue">{{ report.overdue_dangers }}</h4>
+                        <p class="text-muted small mb-0">已逾期</p>
+                    </div>
+                </div>
+            </div>
+            <div class="col-xl-2 col-md-4 mb-2">
+                <div class="card h-100">
+                    <div class="card-body py-3">
+                        <h6 class="mb-2">整改完成率</h6>
+                        <div class="progress" style="height: 30px;">
+                            {% set close_rate = (report.closed_dangers / report.total_dangers * 100) if report.total_dangers > 0 else 0 %}
+                            <div class="progress-bar 
+                                {% if close_rate >= 90 %}bg-success
+                                {% elif close_rate >= 70 %}bg-info
+                                {% elif close_rate >= 50 %}bg-warning
+                                {% else %}bg-danger{% endif %}" 
+                                role="progressbar" 
+                                style="width: {{ close_rate|round(1) }}%">
+                                {{ close_rate|round(1) }}%
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <hr>
+        
+        <div class="alert 
+            {% if report.overdue_dangers > 0 %}alert-danger
+            {% elif report.pending_dangers > 0 %}alert-warning
+            {% else %}alert-success{% endif %}">
+            <h6 class="alert-heading">
+                <i class="bi bi-info-circle"></i> 报告摘要
+            </h6>
+            <p class="mb-0">
+                本报告统计周期内，共巡查设备 <strong>{{ report.inspected_devices }}</strong> 台，
+                其中正常 <strong>{{ report.normal_devices }}</strong> 台，
+                异常 <strong>{{ report.abnormal_devices }}</strong> 台。
+                上报隐患 <strong>{{ report.total_dangers }}</strong> 起，
+                已完成整改 <strong>{{ report.closed_dangers }}</strong> 起，
+                {% if report.overdue_dangers > 0 %}
+                <strong class="text-danger">逾期未整改 {{ report.overdue_dangers }} 起，请重点关注！</strong>
+                {% endif %}
+            </p>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+
+{% block title %}{{ title }} - 消防安全巡查系统{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h3><i class="bi bi-list-check"></i> {{ title }}</h3>
+    <a href="{{ url_for('inspection.item_list') }}" class="btn btn-outline-secondary">
+        <i class="bi bi-arrow-left"></i> 返回列表
+    </a>
+</div>
+
+<div class="row">
+    <div class="col-md-8">
+        <div class="card">
+            <div class="card-body">
+                <form method="POST">
+                    {{ form.hidden_tag() }}
+                    
+                    <div class="row">
+                        <div class="col-md-8 mb-3">
+                            {{ form.name.label(class="form-label") }}
+                            {{ form.name(class="form-control", placeholder="请输入检查项名称") }}
+                            {% for error in form.name.errors %}
+                            <div class="text-danger small">{{ error }}</div>
+                            {% endfor %}
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            {{ form.order.label(class="form-label") }}
+                            {{ form.order(class="form-control", placeholder="排序数字") }}
+                            {% for error in form.order.errors %}
+                            <div class="text-danger small">{{ error }}</div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            {{ form.device_type_id.label(class="form-label") }}
+                            {{ form.device_type_id(class="form-select") }}
+                            {% for error in form.device_type_id.errors %}
+                            <div class="text-danger small">{{ error }}</div>
+                            {% endfor %}
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            {{ form.check_type.label(class="form-label") }}
+                            {{ form.check_type(class="form-select") }}
+                            {% for error in form.check_type.errors %}
+                            <div class="text-danger small">{{ error }}</div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    
+                    <div class="mb-3" id="optionsField" style="display: none;">
+                        {{ form.check_options.label(class="form-label") }}
+                        {{ form.check_options(class="form-control", rows="4", placeholder="每行一个选项&#10;例如：&#10;正常&#10;轻微异常&#10;严重异常") }}
+                        <div class="form-text">选择类型为"选择"时，请填写选项，每行一个</div>
+                        {% for error in form.check_options.errors %}
+                        <div class="text-danger small">{{ error }}</div>
+                        {% endfor %}
+                    </div>
+                    
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <div class="form-check">
+                                {{ form.required(class="form-check-input") }}
+                                {{ form.required.label(class="form-check-label") }}
+                            </div>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <div class="form-check">
+                                {{ form.is_active(class="form-check-input") }}
+                                {{ form.is_active.label(class="form-check-label") }}
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="mb-3">
+                        {{ form.description.label(class="form-label") }}
+                        {{ form.description(class="form-control", rows="3", placeholder="请输入描述信息") }}
+                        {% for error in form.description.errors %}
+                        <div class="text-danger small">{{ error }}</div>
+                        {% endfor %}
+                    </div>
+                    
+                    <div class="d-flex justify-content-end">
+                        <button type="reset" class="btn btn-secondary me-2">重置</button>
+                        {{ form.submit(class="btn btn-danger") }}
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const checkTypeSelect = document.querySelector('select[name="check_type"]');
+    const optionsField = document.getElementById('optionsField');
+    
+    function toggleOptionsField() {
+        if (checkTypeSelect.value === 'select') {
+            optionsField.style.display = 'block';
+        } else {
+            optionsField.style.display = 'none';
+        }
+    }
+    
+    checkTypeSelect.addEventListener('change', toggleOptionsField);
+    toggleOptionsField();
+});
+</script>
+{% endblock %}

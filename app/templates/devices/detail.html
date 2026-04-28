@@ -1,0 +1,189 @@
+{% extends "base.html" %}
+
+{% block title %}设备详情 - 消防安全巡查系统{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h3><i class="bi bi-box"></i> 设备详情</h3>
+    <div class="btn-group">
+        <a href="{{ url_for('devices.index') }}" class="btn btn-outline-secondary">
+            <i class="bi bi-arrow-left"></i> 返回列表
+        </a>
+        {% if current_user.has_role('administrator') or current_user.has_role('manager') %}
+        <a href="{{ url_for('devices.edit', id=device.id) }}" class="btn btn-outline-primary">
+            <i class="bi bi-pencil"></i> 编辑
+        </a>
+        {% endif %}
+        <a href="{{ url_for('inspection.start', device_id=device.id) }}" class="btn btn-danger">
+            <i class="bi bi-check2-square"></i> 开始巡查
+        </a>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-md-8">
+        <div class="card mb-4">
+            <div class="card-header">
+                <h5 class="mb-0">基本信息</h5>
+            </div>
+            <div class="card-body">
+                <table class="table table-borderless">
+                    <tr>
+                        <th style="width: 150px;">设备编号</th>
+                        <td><code>{{ device.code }}</code></td>
+                    </tr>
+                    <tr>
+                        <th>设备名称</th>
+                        <td>{{ device.name }}</td>
+                    </tr>
+                    <tr>
+                        <th>设备类型</th>
+                        <td>{{ device.device_type.name }}</td>
+                    </tr>
+                    <tr>
+                        <th>存放位置</th>
+                        <td>{{ device.location.name if device.location else '-' }}</td>
+                    </tr>
+                    <tr>
+                        <th>型号</th>
+                        <td>{{ device.model or '-' }}</td>
+                    </tr>
+                    <tr>
+                        <th>生产厂家</th>
+                        <td>{{ device.manufacturer or '-' }}</td>
+                    </tr>
+                    <tr>
+                        <th>购买日期</th>
+                        <td>{{ device.purchase_date.strftime('%Y-%m-%d') if device.purchase_date else '-' }}</td>
+                    </tr>
+                    <tr>
+                        <th>安装日期</th>
+                        <td>{{ device.install_date.strftime('%Y-%m-%d') if device.install_date else '-' }}</td>
+                    </tr>
+                    <tr>
+                        <th>巡查周期</th>
+                        <td>{{ device.inspection_cycle_days }} 天</td>
+                    </tr>
+                    <tr>
+                        <th>上次巡查</th>
+                        <td>{{ device.last_inspection_date.strftime('%Y-%m-%d %H:%M') if device.last_inspection_date else '-' }}</td>
+                    </tr>
+                    <tr>
+                        <th>下次巡查</th>
+                        <td>
+                            {% if device.next_inspection_date %}
+                                {% if device.is_overdue() %}
+                                <span class="text-danger fw-bold">{{ device.next_inspection_date.strftime('%Y-%m-%d') }} (已逾期)</span>
+                                {% else %}
+                                {{ device.next_inspection_date.strftime('%Y-%m-%d') }}
+                                {% endif %}
+                            {% else %}
+                            -
+                            {% endif %}
+                        </td>
+                    </tr>
+                    <tr>
+                        <th>状态</th>
+                        <td>
+                            {% if device.status == 'normal' %}
+                            <span class="status-badge status-normal">正常</span>
+                            {% elif device.status == 'maintenance' %}
+                            <span class="status-badge status-pending">维护中</span>
+                            {% else %}
+                            <span class="status-badge status-abnormal">故障</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    <tr>
+                        <th>描述</th>
+                        <td>{{ device.description or '-' }}</td>
+                    </tr>
+                </table>
+            </div>
+        </div>
+        
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5 class="mb-0">巡查历史</h5>
+                <a href="{{ url_for('inspection.history', device_id=device.id) }}" class="btn btn-sm btn-outline-secondary">
+                    查看全部
+                </a>
+            </div>
+            <div class="card-body">
+                {% if recent_inspections %}
+                <div class="table-responsive">
+                    <table class="table table-sm table-hover">
+                        <thead>
+                            <tr>
+                                <th>巡查时间</th>
+                                <th>巡查人</th>
+                                <th>状态</th>
+                                <th>操作</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for record in recent_inspections %}
+                            <tr>
+                                <td>{{ record.inspection_time.strftime('%Y-%m-%d %H:%M') }}</td>
+                                <td>{{ record.inspector.name }}</td>
+                                <td>
+                                    <span class="status-badge status-{{ record.status }}">
+                                        {% if record.status == 'normal' %}正常{% else %}异常{% endif %}
+                                    </span>
+                                </td>
+                                <td>
+                                    <a href="{{ url_for('inspection.history_detail', id=record.id) }}" class="btn btn-sm btn-outline-primary">
+                                        详情
+                                    </a>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="text-muted text-center py-3">暂无巡查记录</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-4">
+        <div class="card mb-4">
+            <div class="card-header">
+                <h5 class="mb-0">设备二维码</h5>
+            </div>
+            <div class="card-body text-center">
+                <div class="qr-container">
+                    <img src="{{ url_for('devices.qrcode_view', id=device.id) }}" alt="二维码" class="img-thumbnail">
+                </div>
+                <p class="text-muted small mt-2">扫描此二维码开始巡查</p>
+                <a href="{{ url_for('devices.qrcode_view', id=device.id) }}" class="btn btn-outline-info btn-sm" target="_blank">
+                    <i class="bi bi-download"></i> 下载二维码
+                </a>
+            </div>
+        </div>
+        
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0">快速操作</h5>
+            </div>
+            <div class="card-body">
+                <div class="d-grid gap-2">
+                    <a href="{{ url_for('inspection.start', device_id=device.id) }}" class="btn btn-danger">
+                        <i class="bi bi-check2-square"></i> 开始巡查
+                    </a>
+                    <a href="{{ url_for('danger.create', device_id=device.id) }}" class="btn btn-outline-warning">
+                        <i class="bi bi-exclamation-triangle"></i> 上报隐患
+                    </a>
+                    {% if current_user.has_role('administrator') or current_user.has_role('manager') %}
+                    <a href="{{ url_for('devices.edit', id=device.id) }}" class="btn btn-outline-secondary">
+                        <i class="bi bi-pencil"></i> 编辑设备信息
+                    </a>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,169 @@
+{% extends "base.html" %}
+
+{% block title %}开始巡查 - 消防安全巡查系统{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h3><i class="bi bi-check2-square"></i> 开始巡查</h3>
+    <div class="btn-group">
+        <a href="{{ url_for('inspection.scan') }}" class="btn btn-outline-secondary">
+            <i class="bi bi-arrow-left"></i> 返回扫码
+        </a>
+        <a href="{{ url_for('devices.detail', id=device.id) }}" class="btn btn-outline-info">
+            <i class="bi bi-box"></i> 设备详情
+        </a>
+    </div>
+</div>
+
+<div class="card mb-4">
+    <div class="card-body">
+        <div class="row align-items-center">
+            <div class="col-md-6">
+                <h5 class="mb-0">{{ device.name }}</h5>
+                <p class="text-muted mb-0">
+                    <code>{{ device.code }}</code> | 
+                    {{ device.device_type.name }} | 
+                    {{ device.location.name if device.location else '未指定位置' }}
+                </p>
+            </div>
+            <div class="col-md-6 text-md-end">
+                <span class="text-muted">巡查人：</span>
+                <strong>{{ current_user.name }}</strong>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% if items %}
+<form method="POST" enctype="multipart/form-data" id="inspectionForm">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    
+    {% for item in items %}
+    <div class="card mb-3">
+        <div class="card-header">
+            <div class="d-flex justify-content-between align-items-center">
+                <span>
+                    <span class="badge bg-secondary me-2">{{ loop.index }}</span>
+                    <strong>{{ item.name }}</strong>
+                    {% if item.required %}
+                    <span class="text-danger">*</span>
+                    {% endif %}
+                </span>
+                <small class="text-muted">
+                    {% if item.check_type == 'boolean' %}是/否
+                    {% elif item.check_type == 'text' %}文本
+                    {% elif item.check_type == 'select' %}选择
+                    {% endif %}
+                </small>
+            </div>
+        </div>
+        <div class="card-body">
+            {% if item.description %}
+            <p class="text-muted small mb-3"><i class="bi bi-info-circle"></i> {{ item.description }}</p>
+            {% endif %}
+            
+            {% if item.check_type == 'boolean' %}
+            <div class="d-flex gap-3">
+                <div class="form-check form-check-inline">
+                    <input class="form-check-input" type="radio" name="pass_{{ item.id }}" id="pass_{{ item.id }}_1" value="1" checked>
+                    <label class="form-check-label text-success fw-bold" for="pass_{{ item.id }}_1">
+                        <i class="bi bi-check-circle"></i> 正常
+                    </label>
+                </div>
+                <div class="form-check form-check-inline">
+                    <input class="form-check-input" type="radio" name="pass_{{ item.id }}" id="pass_{{ item.id }}_0" value="0">
+                    <label class="form-check-label text-danger fw-bold" for="pass_{{ item.id }}_0">
+                        <i class="bi bi-x-circle"></i> 异常
+                    </label>
+                </div>
+            </div>
+            {% elif item.check_type == 'select' %}
+            <div class="row">
+                <div class="col-md-6">
+                    <select name="item_{{ item.id }}" class="form-select">
+                        <option value="">请选择</option>
+                        {% if item.check_options %}
+                            {% for option in item.check_options.strip().split('\n') %}
+                            <option value="{{ option.strip() }}">{{ option.strip() }}</option>
+                            {% endfor %}
+                        {% endif %}
+                    </select>
+                </div>
+            </div>
+            {% elif item.check_type == 'text' %}
+            <div class="row">
+                <div class="col-md-8">
+                    <textarea name="item_{{ item.id }}" class="form-control" rows="2" placeholder="请输入检查结果"></textarea>
+                </div>
+            </div>
+            {% endif %}
+            
+            <div class="mt-3" id="item_{{ item.id }}_extra" style="display: none;">
+                <div class="row">
+                    <div class="col-md-6 mb-2">
+                        <label class="form-label">备注说明</label>
+                        <textarea name="notes_{{ item.id }}" class="form-control" rows="2" placeholder="请输入异常情况说明"></textarea>
+                    </div>
+                    <div class="col-md-6 mb-2">
+                        <label class="form-label">拍照取证</label>
+                        <input type="file" name="photo_{{ item.id }}" class="form-control" accept="image/*">
+                        <div class="form-text">支持 jpg、png、gif 格式</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+    
+    <div class="card mb-4">
+        <div class="card-header">
+            <h6 class="mb-0">巡查备注</h6>
+        </div>
+        <div class="card-body">
+            <textarea name="notes" class="form-control" rows="2" placeholder="输入此次巡查的整体备注信息（可选）"></textarea>
+        </div>
+    </div>
+    
+    <div class="d-flex justify-content-end">
+        <button type="button" class="btn btn-secondary me-2" onclick="window.history.back()">
+            <i class="bi bi-x"></i> 取消
+        </button>
+        <button type="submit" class="btn btn-danger">
+            <i class="bi bi-check-lg"></i> 提交巡查
+        </button>
+    </div>
+</form>
+{% else %}
+<div class="card">
+    <div class="card-body text-center py-5">
+        <i class="bi bi-exclamation-triangle text-warning" style="font-size: 3rem;"></i>
+        <h5 class="mt-3">该设备类型暂无检查项配置</h5>
+        <p class="text-muted">请先联系管理员配置检查项</p>
+        <div class="mt-3">
+            <a href="{{ url_for('devices.index') }}" class="btn btn-outline-secondary">
+                <i class="bi bi-boxes"></i> 返回设备列表
+            </a>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    document.querySelectorAll('input[name^="pass_"]').forEach(function(radio) {
+        radio.addEventListener('change', function() {
+            const itemId = this.name.split('_')[1];
+            const extraDiv = document.getElementById('item_' + itemId + '_extra');
+            
+            if (this.value === '0') {
+                extraDiv.style.display = 'block';
+            } else {
+                extraDiv.style.display = 'none';
+            }
+        });
+    });
+});
+</script>
+{% endblock %}
